@@ -11,6 +11,9 @@ importers:
       three:
         specifier: ^0.187.0
         version: 0.187.0
+      zod:
+        specifier: ^4.6.7
+        version: 4.6.7
     devDependencies:
       '@anthropic-ai/sdk':
         specifier: ^1.18.0
@@ -27,9 +30,6 @@ importers:
       vite:
         specifier: ^8.3.7
         version: 8.3.7
-      zod:
-        specifier: ^4.6.7
-        version: 4.6.7
 
 packages:
 

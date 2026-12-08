@@ -1,10 +1,58 @@
-// Prompt -> Planet. The player types what the world should become; the dev server asks Claude for the next
-// PlanetSpec (server/planetAgent.ts) and the world is rebuilt from it. Every applied change pushes the
-// previous spec on an undo stack, so "undo" (button, Ctrl+Z, or saying it) is instant and needs no model call.
+// Prompt -> Planet. The player types what the world should become; a model returns the next PlanetSpec and
+// the world is rebuilt from it. Two ways to reach a model:
+//   - the player's own OpenRouter key, called straight from the browser (works on the static build), or
+//   - the dev server's /api/planet (server/planetAgent.ts, Anthropic API credentials on the machine).
+// Every applied change pushes the previous spec on an undo stack, so "undo" (button, Ctrl+Z, or saying it)
+// is instant and needs no model call.
 import * as THREE from 'three';
 import type { Ctx } from '../core/context';
 import { tangentFrame } from '../core/planet';
 import type { PlanetSpec } from '../core/planetSpec';
+import { OPENROUTER_MODELS, openRouterPlanet, type OpenRouterModel } from '../prompt/openRouter';
+import type { PlanetRequest, PlanetResponse } from '../prompt/planetPrompt';
+
+/**
+ * Where the OpenRouter key lives: sessionStorage (gone when the tab closes) unless the player ticks
+ * "remember on this device" (localStorage). The model choice is always remembered.
+ */
+const KEY_ITEM = 'tp.openrouter.key';
+const MODEL_ITEM = 'tp.openrouter.model';
+export const settings = {
+  get key(): string {
+    return sessionStorage.getItem(KEY_ITEM) ?? localStorage.getItem(KEY_ITEM) ?? '';
+  },
+  get remembered(): boolean {
+    return !!localStorage.getItem(KEY_ITEM);
+  },
+  setKey(key: string, remember: boolean) {
+    sessionStorage.removeItem(KEY_ITEM);
+    localStorage.removeItem(KEY_ITEM);
+    if (key) (remember ? localStorage : sessionStorage).setItem(KEY_ITEM, key);
+  },
+  get model(): OpenRouterModel {
+    const m = localStorage.getItem(MODEL_ITEM);
+    return (OPENROUTER_MODELS.find((x) => x.id === m)?.id ?? OPENROUTER_MODELS[0].id) as OpenRouterModel;
+  },
+  set model(m: OpenRouterModel) {
+    localStorage.setItem(MODEL_ITEM, m);
+  },
+};
+
+/** Ask whichever model is configured: the player's OpenRouter key if set, else the dev server. */
+async function askModel(req: PlanetRequest): Promise<PlanetResponse> {
+  const key = settings.key;
+  if (key) return openRouterPlanet(key, settings.model, req);
+  let res: Response;
+  try {
+    res = await fetch('./api/planet', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(req) });
+  } catch {
+    throw new Error('No connection. Add an OpenRouter key (Key button) or run `pnpm dev`.');
+  }
+  if (res.status === 404 || res.status === 405) throw new Error('Add your OpenRouter key first (Key button).');
+  const body = await res.json().catch(() => ({ error: `HTTP ${res.status}` }));
+  if (!res.ok) throw new Error(body.error ?? `HTTP ${res.status}`);
+  return body as PlanetResponse;
+}
 
 export interface PromptResult {
   action: 'apply' | 'undo' | 'none';
@@ -76,23 +124,11 @@ export class PromptPlanet {
     this.busy = true;
     this.onChange();
     const t0 = performance.now();
-    status('Claude is thinking…', 'busy');
+    const who = settings.key ? OPENROUTER_MODELS.find((m) => m.id === settings.model)!.label : 'Claude';
+    status(`${who} is thinking…`, 'busy');
     try {
-      let res: Response;
-      try {
-        res = await fetch('./api/planet', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ prompt, spec: this.ctx.planet.spec, history: this.history, player: this.player() }),
-        });
-      } catch {
-        throw new Error('No connection to the dev server.');
-      }
-      if (res.status === 404) throw new Error('Prompt → Planet needs the dev server: run `pnpm dev`.');
-      const body = await res.json().catch(() => ({ error: `HTTP ${res.status}` }));
-      if (!res.ok) throw new Error(body.error ?? `HTTP ${res.status}`);
+      const out = await askModel({ prompt, spec: this.ctx.planet.spec, history: this.history, player: this.player() });
       const thinkS = (performance.now() - t0) / 1000;
-      const out = body as { action: PromptResult['action']; summary: string; spec: PlanetSpec | null };
 
       if (out.action === 'undo') {
         this.busy = false;
@@ -131,6 +167,7 @@ const CSS = /* css */ `
 .tp-pp-row { display: flex; gap: 6px; }
 .tp-pp input { flex: 1; min-width: 0; font: inherit; color: inherit; background: rgba(255,255,255,0.08);
   border: 1px solid rgba(255,255,255,0.16); border-radius: 9px; padding: 8px 10px; outline: none; }
+.tp-pp input[type="checkbox"] { flex: none; padding: 0; }
 .tp-pp input:focus { border-color: #ffcf8a; }
 .tp-pp input::placeholder { color: rgba(251,245,234,0.5); }
 .tp-pp button { font: 600 13px/1 inherit; font-family: inherit; color: #fbf5ea; background: rgba(255,255,255,0.12);
@@ -143,6 +180,15 @@ const CSS = /* css */ `
 .tp-pp-status[data-kind="error"] { color: #ff9f8a; }
 .tp-pp-hint { margin-top: 4px; color: rgba(251,245,234,0.5); font-size: 12px; }
 @keyframes tp-pp-spin { to { transform: rotate(360deg); } }
+.tp-pp-set { margin-top: 8px; padding-top: 8px; border-top: 1px solid rgba(255,255,255,0.12); }
+.tp-pp-set[hidden] { display: none; }
+.tp-pp select { font: inherit; color: inherit; background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.16);
+  border-radius: 9px; padding: 0 8px; }
+.tp-pp select option { color: #111; }
+.tp-pp-row2 { margin-top: 6px; align-items: center; }
+.tp-pp-row2 label { flex: 1; font-size: 12px; color: rgba(251,245,234,0.78); display: flex; align-items: center; gap: 6px; }
+.tp-pp-row2 button { height: 28px; }
+.tp-pp-note { margin-top: 6px; font-size: 11.5px; color: rgba(251,245,234,0.5); }
 `;
 
 /** The on-screen panel (play mode only). Enter opens it from the game; Enter sends; Esc goes back. */
@@ -157,6 +203,19 @@ export function mountPromptPanel(logic: PromptPlanet): void {
       <input type="text" maxlength="500" placeholder="Describe a change: “a snowy mountain right here”" />
       <button class="tp-pp-go" type="button">Go</button>
       <button class="tp-pp-undo" type="button" title="Undo the last change (Ctrl+Z)">Undo</button>
+      <button class="tp-pp-keybtn" type="button" title="OpenRouter key and model">Key</button>
+    </div>
+    <div class="tp-pp-set" hidden>
+      <div class="tp-pp-row">
+        <input class="tp-pp-key" type="password" autocomplete="off" spellcheck="false" placeholder="OpenRouter key (sk-or-…)" />
+        <select class="tp-pp-model"></select>
+      </div>
+      <div class="tp-pp-row tp-pp-row2">
+        <label><input class="tp-pp-remember" type="checkbox" /> remember on this device</label>
+        <button class="tp-pp-save" type="button">Save</button>
+        <button class="tp-pp-forget" type="button">Forget key</button>
+      </div>
+      <div class="tp-pp-note">The key stays in this browser and is sent only to openrouter.ai. Ask for your own key with a spending limit.</div>
     </div>
     <div class="tp-pp-status"></div>
     <div class="tp-pp-hint">Enter: type a change · Esc: back to the game</div>`;
@@ -165,6 +224,51 @@ export function mountPromptPanel(logic: PromptPlanet): void {
   const go = root.querySelector<HTMLButtonElement>('.tp-pp-go')!;
   const undo = root.querySelector<HTMLButtonElement>('.tp-pp-undo')!;
   const statusEl = root.querySelector<HTMLDivElement>('.tp-pp-status')!;
+  const keyBtn = root.querySelector<HTMLButtonElement>('.tp-pp-keybtn')!;
+  const setBox = root.querySelector<HTMLDivElement>('.tp-pp-set')!;
+  const keyIn = root.querySelector<HTMLInputElement>('.tp-pp-key')!;
+  const modelSel = root.querySelector<HTMLSelectElement>('.tp-pp-model')!;
+  const remember = root.querySelector<HTMLInputElement>('.tp-pp-remember')!;
+  for (const m of OPENROUTER_MODELS) modelSel.add(new Option(m.label, m.id));
+  const showSettings = (on: boolean) => {
+    setBox.hidden = !on;
+    if (on) {
+      keyIn.value = settings.key;
+      modelSel.value = settings.model;
+      remember.checked = settings.remembered;
+      keyIn.focus();
+    }
+  };
+  const describe = () =>
+    settings.key ? `Using your OpenRouter key · ${OPENROUTER_MODELS.find((m) => m.id === settings.model)!.label}` : 'No OpenRouter key yet: press Key to add one.';
+  keyBtn.addEventListener('click', () => showSettings(!!setBox.hidden));
+  modelSel.addEventListener('change', () => {
+    settings.model = modelSel.value as OpenRouterModel;
+    status(describe(), 'ok');
+  });
+  const save = () => {
+    const k = keyIn.value.trim();
+    if (k && !k.startsWith('sk-or-')) return status('That does not look like an OpenRouter key (sk-or-…).', 'error');
+    settings.setKey(k, remember.checked);
+    settings.model = modelSel.value as OpenRouterModel;
+    showSettings(false);
+    status(describe(), 'ok');
+    input.focus();
+  };
+  root.querySelector('.tp-pp-save')!.addEventListener('click', save);
+  root.querySelector('.tp-pp-forget')!.addEventListener('click', () => {
+    settings.setKey('', false);
+    keyIn.value = '';
+    status(describe(), 'ok');
+  });
+  for (const el of [keyIn, modelSel, remember]) {
+    el.addEventListener('keydown', (e: Event) => {
+      e.stopPropagation();
+      if ((e as KeyboardEvent).key === 'Escape') showSettings(false);
+      else if ((e as KeyboardEvent).key === 'Enter' && el === keyIn) save();
+    });
+    el.addEventListener('keyup', (e) => e.stopPropagation());
+  }
   const status: Status = (text, kind = 'ok') => {
     statusEl.textContent = text;
     statusEl.dataset.kind = kind;
@@ -175,6 +279,7 @@ export function mountPromptPanel(logic: PromptPlanet): void {
   };
   logic.onChange = sync;
   sync();
+  status(describe(), 'ok');
 
   const send = () => {
     const text = input.value.trim();
