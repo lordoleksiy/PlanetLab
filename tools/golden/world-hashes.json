@@ -1,0 +1,1612 @@
+{
+ "generators": "legacy-1",
+ "specs": {
+  "default": {
+   "grid.heights": {
+    "sha256": "3b4673d9173eebf375fd191092a33a56dd8a534eeb88d9b4a7e6ad7c379f08b6",
+    "n": 252150,
+    "type": "Float32Array"
+   },
+   "terrain.position": {
+    "sha256": "ca9f94cd52a947ea38d584e58c2672a5c1f2c60debab0e3437fb67bdba2ca176",
+    "n": 670482,
+    "type": "Float32Array"
+   },
+   "terrain.normal": {
+    "sha256": "03182421da9560bf73caf023e1facb229fd6e8dece32f708c09676a1ee71c851",
+    "n": 670482,
+    "type": "Float32Array"
+   },
+   "terrain.aBiome": {
+    "sha256": "6a76e9ad311272b184ff7b3aeb210ad957f92526d3321249b7e355e98dc89cea",
+    "n": 893976,
+    "type": "Uint8Array"
+   },
+   "terrain.aExtra": {
+    "sha256": "a14903ce58b0f678f6361ba96bf27ce2340b91c83021a5ab12d9200ab217c7b9",
+    "n": 446988,
+    "type": "Float32Array"
+   },
+   "terrain.index": {
+    "sha256": "5da88ad895be445a285f754e28c19117614dd661c9ecbf89af73ce3bf8afa61e",
+    "n": 1327104,
+    "type": "Uint32Array"
+   },
+   "terrain.casterIndex": {
+    "sha256": "36980f2be85b369e34e1b658ee739da6477d96b894839b8016a9402ca69d6144",
+    "n": 583278,
+    "type": "Uint32Array"
+   },
+   "ocean.index": {
+    "sha256": "b4e8c71f5cac28aeab9accff7574420aae41d3697e3cff5f4d232d667b293f06",
+    "n": 219846,
+    "type": "Uint32Array"
+   },
+   "grass.hero.pos": {
+    "sha256": "8c5855430a517774ad67261b56639c5f9053800779244b25408295c51a08b96c",
+    "n": 576496,
+    "type": "Float32Array"
+   },
+   "grass.hero.bio": {
+    "sha256": "4692a9e54ba6b9ac4431c2a6bcfeffde05d2bbd0b262f8f60f1659beba60b625",
+    "n": 576496,
+    "type": "Float32Array"
+   },
+   "grass.carpet.pos": {
+    "sha256": "c3872efb6868c660cd51940ca99bf1c15a960fc10e24467fa95588ab35f5ea69",
+    "n": 1071508,
+    "type": "Float32Array"
+   },
+   "grass.carpet.bio": {
+    "sha256": "b17a3601c885a221f9840cbb38fdf60b97c5e9e211755862f81a17e92e46a951",
+    "n": 1071508,
+    "type": "Float32Array"
+   },
+   "grass.flowers.pos": {
+    "sha256": "d47f846416624423fead852afc8b3cb22861a22ce58306b0c6a97b052c461806",
+    "n": 47812,
+    "type": "Float32Array"
+   },
+   "grass.flowers.data": {
+    "sha256": "b9b51ac4a9837744369129a4c4a8965c8f79fe9ec6e1d2c8e0f07cd2adeb815a",
+    "n": 47812,
+    "type": "Float32Array"
+   },
+   "village.colliders": {
+    "sha256": "fa00390494c4e1e352dbc52c38766fdbe09b9c7aa0aa0d2c9c7845436f6c7254",
+    "n": 72,
+    "type": "Float64Array"
+   },
+   "village.mesh0(village).position": {
+    "sha256": "06a7c5d0f13e226f4024211e0cef75acfaea5861e534a0aad76d963cefafa000",
+    "n": 498285,
+    "type": "Float32Array"
+   },
+   "village.mesh0(village).normal": {
+    "sha256": "a7e05d402d1b79de6200012cadaa6c7c599f37489ddc9e48eb60db340c4e92d3",
+    "n": 498285,
+    "type": "Float32Array"
+   },
+   "village.mesh0(village).color": {
+    "sha256": "7fe13692fafa059cddcb18b88a51b4438d5297027034c9e3db537aa526893bbb",
+    "n": 498285,
+    "type": "Float32Array"
+   },
+   "village.mesh0(village).aGlow": {
+    "sha256": "ffb25fbbbe3da5bd2474e52ff9083f37508dae6a97b6ae891ffe1737cee2a412",
+    "n": 664380,
+    "type": "Float32Array"
+   },
+   "village.mesh0(village).index": {
+    "sha256": "cedbe1e4a2f484c094e0e473f9d3155a2741f96c58850e94144c4683197c440b",
+    "n": 214788,
+    "type": "Uint32Array"
+   },
+   "village.mesh1.position": {
+    "sha256": "53207cbf2febc4aad9b2a00559f040218beedf700a798f8929811f926ec1a758",
+    "n": 6132,
+    "type": "Float32Array"
+   },
+   "village.mesh1.normal": {
+    "sha256": "a033bae17ed46c90c44e7a762de57b78e8c78f591081434fe383fa74d3143c54",
+    "n": 6132,
+    "type": "Float32Array"
+   },
+   "village.mesh1.color": {
+    "sha256": "784c4056daf791d28b4e6c462a4b8943c478a26415740c0e2b2e1c76ea71fc9c",
+    "n": 6132,
+    "type": "Float32Array"
+   },
+   "village.mesh1.aGlow": {
+    "sha256": "f7ecdc69597f4d2192a9f7f0b1b50e92825db986a9d1ca6a32471e4e9ceef9d1",
+    "n": 8176,
+    "type": "Float32Array"
+   },
+   "village.mesh1.index": {
+    "sha256": "a5221e860521d6f368301d39a62cc7b19964ea1212cbf5ea4b7ced52de4d7b49",
+    "n": 2976,
+    "type": "Uint16Array"
+   },
+   "village.mesh2.position": {
+    "sha256": "9f0d9aa59a579ee047561932fdc2f6e319d94ccde43697ea3351ac37c83d47e5",
+    "n": 3204,
+    "type": "Float32Array"
+   },
+   "village.mesh2.normal": {
+    "sha256": "3f2f5cef78dedb3390502661cf49946a4d850cc218f56a3c16366e178c57e42d",
+    "n": 3204,
+    "type": "Float32Array"
+   },
+   "village.mesh2.color": {
+    "sha256": "fc166f03c69dfacc568bbbaaa51d7408760c1cc6e1139164c8953796e8b44f5b",
+    "n": 3204,
+    "type": "Float32Array"
+   },
+   "village.mesh2.aGlow": {
+    "sha256": "d20cfd077e06455f685e4871e3d7bce9ec5cdebaf57cd85088766f7cabe88f4e",
+    "n": 4272,
+    "type": "Float32Array"
+   },
+   "village.mesh2.index": {
+    "sha256": "fcd48087e5413456b1fee4286a480cab41b492cc842a89b222f47ed74cb4da5c",
+    "n": 2472,
+    "type": "Uint16Array"
+   },
+   "village.mesh3.position": {
+    "sha256": "a81fe5204b3d6eb6b4b67845256095b39e76cbafbcbcfb1df2418c184385a5f9",
+    "n": 300,
+    "type": "Float32Array"
+   },
+   "village.mesh3.aAxis": {
+    "sha256": "81959e22cf3726a56cf5852d1dacaa7850d8cf60eda0cbdae97d192b0cff5739",
+    "n": 300,
+    "type": "Float32Array"
+   },
+   "village.mesh3.index": {
+    "sha256": "8f198462eb5f3b26e196e7e848ab284fe76b786953531625a87f8805b5c008fc",
+    "n": 288,
+    "type": "Uint16Array"
+   },
+   "village.mesh4.position": {
+    "sha256": "f93624317a698acc777b6f8d093acf23ed636489e36c115955d6cd51315f1c01",
+    "n": 12,
+    "type": "Float32Array"
+   },
+   "village.mesh4.normal": {
+    "sha256": "796f0b940d4268e7d9ccbd67f52dca773c768e372dae64d3c1b1caf59e6c8247",
+    "n": 12,
+    "type": "Float32Array"
+   },
+   "village.mesh4.uv": {
+    "sha256": "f3a0a46301c6859e5b64beadee234c4eeec1dec8c4735dc7bf40ea09e762e189",
+    "n": 8,
+    "type": "Float32Array"
+   },
+   "village.mesh4.index": {
+    "sha256": "e6681333c21d3bedc5c5d4ea4503e8acc5b95e8d8e2aabffd97d12425a145443",
+    "n": 6,
+    "type": "Uint16Array"
+   },
+   "village.mesh5.position": {
+    "sha256": "814861aa92d4d766293b161a664efeaa26804c23ad4f7dad97a814aa8f9c847f",
+    "n": 648,
+    "type": "Float32Array"
+   },
+   "village.mesh5.aBase": {
+    "sha256": "814861aa92d4d766293b161a664efeaa26804c23ad4f7dad97a814aa8f9c847f",
+    "n": 648,
+    "type": "Float32Array"
+   },
+   "village.mesh5.aWind": {
+    "sha256": "62043f7c2dbb98daab1738858bf1213ab0117a3e424947595183a79d4b323201",
+    "n": 648,
+    "type": "Float32Array"
+   },
+   "village.mesh5.aSeed": {
+    "sha256": "d44f0923e625b5c284d75578e485b06b611768ead257e533c70db2df785b1e30",
+    "n": 216,
+    "type": "Float32Array"
+   },
+   "village.mesh5.uv": {
+    "sha256": "c817ad627ae28c58d528c20e93eefeb5b07130ad19b2d50445a508214244ddb0",
+    "n": 432,
+    "type": "Float32Array"
+   },
+   "village.mesh5.index": {
+    "sha256": "1a54adeec62f16a72678d872a1dbc67a687603301c039659652771aa09e1c2be",
+    "n": 324,
+    "type": "Uint16Array"
+   },
+   "forest.pines0.matrix": {
+    "sha256": "8f66481aa52c0c72bd281f2483ea1676f83edeb0c2704b773b30e7a0fd887d31",
+    "n": 1952,
+    "type": "Float32Array"
+   },
+   "forest.pines0.color": {
+    "sha256": "e0c60c8d743e73dd65029d1ecd2c80addd3d9beae6336010b8af9aea9e81ac66",
+    "n": 366,
+    "type": "Float32Array"
+   },
+   "forest.pines1.matrix": {
+    "sha256": "7c0567d45fb2722a1b9155e23135ce41aee36906a52979503c9865cf382f2b68",
+    "n": 3344,
+    "type": "Float32Array"
+   },
+   "forest.pines1.color": {
+    "sha256": "a342a76f4f15133398bca4f148e820d6d75f0d5e5b8b26c5bdafb55db9ec126d",
+    "n": 627,
+    "type": "Float32Array"
+   },
+   "forest.pines2.matrix": {
+    "sha256": "f26d6d097ec93f7a794f77b6bc42d3747fb56fbd543c4b6cde68c048370341fa",
+    "n": 1840,
+    "type": "Float32Array"
+   },
+   "forest.pines2.color": {
+    "sha256": "69cbbb4db8798a0d1bfe579ad2278627bb4c8e898eecc46cfa933c00252e0d51",
+    "n": 345,
+    "type": "Float32Array"
+   },
+   "forest.pines3.matrix": {
+    "sha256": "c60b7455497bcd23cf45874da45516c48c33f5b9c00594790b105d8b650255a1",
+    "n": 3488,
+    "type": "Float32Array"
+   },
+   "forest.pines3.color": {
+    "sha256": "df7923478a7e7c06a191ec9474d7124207c1919cfe0d18ac421ae564dfc03042",
+    "n": 654,
+    "type": "Float32Array"
+   },
+   "forest.bushes.matrix": {
+    "sha256": "474c1bc1f38029a86256fea3c65dd76f9203a0de2a34f5ef82da6156311b1dc8",
+    "n": 2624,
+    "type": "Float32Array"
+   },
+   "forest.bushes.color": {
+    "sha256": "6c8f009b7403ebf159b6e1f8980d10b9922a211f4712660451e4123e93222dae",
+    "n": 492,
+    "type": "Float32Array"
+   },
+   "forest.rocks.matrix": {
+    "sha256": "3655ae16235681a5ac958c6636f1c7df97f3be839bd0a082223e0a272373f2f9",
+    "n": 6096,
+    "type": "Float32Array"
+   },
+   "forest.rocks.color": {
+    "sha256": "a2306ec214e24c6940a402de01fb11d53bb16c01e924cc1c508afb82b95a74bb",
+    "n": 1143,
+    "type": "Float32Array"
+   }
+  },
+  "seed42": {
+   "grid.heights": {
+    "sha256": "d274ef27d0249fb1acd6fd4bdb60a9d82e51e8046d23e245fc2b1cf877fd207c",
+    "n": 252150,
+    "type": "Float32Array"
+   },
+   "terrain.position": {
+    "sha256": "d7c3d7fd62fc2a290a50f68125d58899db3f20c402284445588d809dac096040",
+    "n": 670482,
+    "type": "Float32Array"
+   },
+   "terrain.normal": {
+    "sha256": "7f5ec7645f9538a8af871e50c5e46195bb94a19af15c6f5b1f85175e599c3cfb",
+    "n": 670482,
+    "type": "Float32Array"
+   },
+   "terrain.aBiome": {
+    "sha256": "5ee440746bb3f5f5063cd213e437407bb7de5174f49b6ef92a07e01b95bf6347",
+    "n": 893976,
+    "type": "Uint8Array"
+   },
+   "terrain.aExtra": {
+    "sha256": "90c61d5a83fec41f426493e27abe23686083e98402b57ec2d4ec1f0d84ba316f",
+    "n": 446988,
+    "type": "Float32Array"
+   },
+   "terrain.index": {
+    "sha256": "4b5d4648007678ea3f040d457a2e773700784f21b6ab0a62e19cd6f31a5fc5b0",
+    "n": 1327104,
+    "type": "Uint32Array"
+   },
+   "terrain.casterIndex": {
+    "sha256": "bb971203172e20c1a2cec944a4f1fed1645969e8da5ef563c9e9abdcda809a09",
+    "n": 732300,
+    "type": "Uint32Array"
+   },
+   "ocean.index": {
+    "sha256": "2843ba77ad507bc614117041606186e61ad291fdd39a9a67165757ad0e69fe3f",
+    "n": 182490,
+    "type": "Uint32Array"
+   },
+   "grass.hero.pos": {
+    "sha256": "e02f6b01a71776fcf9d86effc7bb28f3b1291d93a83b2399565883bc9b87fa67",
+    "n": 573148,
+    "type": "Float32Array"
+   },
+   "grass.hero.bio": {
+    "sha256": "bd5e9a2bbed663c14b00f9866e2f44615d072bad9fe983276a1a2dfe890bfd93",
+    "n": 573148,
+    "type": "Float32Array"
+   },
+   "grass.carpet.pos": {
+    "sha256": "b0cf3dba4f677e999c1783f64ab6cb848b1c115d8a21f8595221267937046bfc",
+    "n": 1062576,
+    "type": "Float32Array"
+   },
+   "grass.carpet.bio": {
+    "sha256": "a6ae81640486fecef9ae06eba6a289ae561de2a7c2d6618c25dd1aca120d8f86",
+    "n": 1062576,
+    "type": "Float32Array"
+   },
+   "grass.flowers.pos": {
+    "sha256": "f7b4922d199a1c5076dafc48e1e587a16969817002a5d6e7005a31d0cf69d2ea",
+    "n": 54160,
+    "type": "Float32Array"
+   },
+   "grass.flowers.data": {
+    "sha256": "d22be640de4b54139a5a15815e995969d14aa967851ea9b8c452896fb7c9b868",
+    "n": 54160,
+    "type": "Float32Array"
+   },
+   "village.colliders": {
+    "sha256": "f2d6a18a1bc760831d189d61a9d307087942fe429d072c2a0b80dceaf6808a05",
+    "n": 72,
+    "type": "Float64Array"
+   },
+   "village.mesh0(village).position": {
+    "sha256": "85c9477c55546d4f93aad83ca15e94f8731b127b4eec9a6c6d2ba729631ae6ca",
+    "n": 500637,
+    "type": "Float32Array"
+   },
+   "village.mesh0(village).normal": {
+    "sha256": "4dd8ff921e587f78d186c4b0b87052f9e2c460ef8ffe3ebb0dcb7a18e68aa6f4",
+    "n": 500637,
+    "type": "Float32Array"
+   },
+   "village.mesh0(village).color": {
+    "sha256": "ff4b056f99fdbeae54b3a84b6dd0e422fa31224a5e1f3880dd01aab4f7f471b3",
+    "n": 500637,
+    "type": "Float32Array"
+   },
+   "village.mesh0(village).aGlow": {
+    "sha256": "2c399f5f603455bdf2dacce730a789d5ff2935993325f8dff1bd4452d0ad6873",
+    "n": 667516,
+    "type": "Float32Array"
+   },
+   "village.mesh0(village).index": {
+    "sha256": "1c957bb77a2da0b22ac52db921e5fc1fe5afa738fcdd3df2b9dd0a30469b2c2c",
+    "n": 216132,
+    "type": "Uint32Array"
+   },
+   "village.mesh1.position": {
+    "sha256": "53207cbf2febc4aad9b2a00559f040218beedf700a798f8929811f926ec1a758",
+    "n": 6132,
+    "type": "Float32Array"
+   },
+   "village.mesh1.normal": {
+    "sha256": "a033bae17ed46c90c44e7a762de57b78e8c78f591081434fe383fa74d3143c54",
+    "n": 6132,
+    "type": "Float32Array"
+   },
+   "village.mesh1.color": {
+    "sha256": "784c4056daf791d28b4e6c462a4b8943c478a26415740c0e2b2e1c76ea71fc9c",
+    "n": 6132,
+    "type": "Float32Array"
+   },
+   "village.mesh1.aGlow": {
+    "sha256": "f7ecdc69597f4d2192a9f7f0b1b50e92825db986a9d1ca6a32471e4e9ceef9d1",
+    "n": 8176,
+    "type": "Float32Array"
+   },
+   "village.mesh1.index": {
+    "sha256": "a5221e860521d6f368301d39a62cc7b19964ea1212cbf5ea4b7ced52de4d7b49",
+    "n": 2976,
+    "type": "Uint16Array"
+   },
+   "village.mesh2.position": {
+    "sha256": "9f0d9aa59a579ee047561932fdc2f6e319d94ccde43697ea3351ac37c83d47e5",
+    "n": 3204,
+    "type": "Float32Array"
+   },
+   "village.mesh2.normal": {
+    "sha256": "3f2f5cef78dedb3390502661cf49946a4d850cc218f56a3c16366e178c57e42d",
+    "n": 3204,
+    "type": "Float32Array"
+   },
+   "village.mesh2.color": {
+    "sha256": "fc166f03c69dfacc568bbbaaa51d7408760c1cc6e1139164c8953796e8b44f5b",
+    "n": 3204,
+    "type": "Float32Array"
+   },
+   "village.mesh2.aGlow": {
+    "sha256": "d20cfd077e06455f685e4871e3d7bce9ec5cdebaf57cd85088766f7cabe88f4e",
+    "n": 4272,
+    "type": "Float32Array"
+   },
+   "village.mesh2.index": {
+    "sha256": "fcd48087e5413456b1fee4286a480cab41b492cc842a89b222f47ed74cb4da5c",
+    "n": 2472,
+    "type": "Uint16Array"
+   },
+   "village.mesh3.position": {
+    "sha256": "a81fe5204b3d6eb6b4b67845256095b39e76cbafbcbcfb1df2418c184385a5f9",
+    "n": 300,
+    "type": "Float32Array"
+   },
+   "village.mesh3.aAxis": {
+    "sha256": "81959e22cf3726a56cf5852d1dacaa7850d8cf60eda0cbdae97d192b0cff5739",
+    "n": 300,
+    "type": "Float32Array"
+   },
+   "village.mesh3.index": {
+    "sha256": "8f198462eb5f3b26e196e7e848ab284fe76b786953531625a87f8805b5c008fc",
+    "n": 288,
+    "type": "Uint16Array"
+   },
+   "village.mesh4.position": {
+    "sha256": "f93624317a698acc777b6f8d093acf23ed636489e36c115955d6cd51315f1c01",
+    "n": 12,
+    "type": "Float32Array"
+   },
+   "village.mesh4.normal": {
+    "sha256": "796f0b940d4268e7d9ccbd67f52dca773c768e372dae64d3c1b1caf59e6c8247",
+    "n": 12,
+    "type": "Float32Array"
+   },
+   "village.mesh4.uv": {
+    "sha256": "f3a0a46301c6859e5b64beadee234c4eeec1dec8c4735dc7bf40ea09e762e189",
+    "n": 8,
+    "type": "Float32Array"
+   },
+   "village.mesh4.index": {
+    "sha256": "e6681333c21d3bedc5c5d4ea4503e8acc5b95e8d8e2aabffd97d12425a145443",
+    "n": 6,
+    "type": "Uint16Array"
+   },
+   "village.mesh5.position": {
+    "sha256": "56a85df32ae603dd28a5b59dab9422ed9fea531a25297bf5fc8343c26606d4ee",
+    "n": 648,
+    "type": "Float32Array"
+   },
+   "village.mesh5.aBase": {
+    "sha256": "56a85df32ae603dd28a5b59dab9422ed9fea531a25297bf5fc8343c26606d4ee",
+    "n": 648,
+    "type": "Float32Array"
+   },
+   "village.mesh5.aWind": {
+    "sha256": "c1b4229e819f470bcc8d4b06f98e2d9d76ed6279df0a9f3091a736e224633345",
+    "n": 648,
+    "type": "Float32Array"
+   },
+   "village.mesh5.aSeed": {
+    "sha256": "d44f0923e625b5c284d75578e485b06b611768ead257e533c70db2df785b1e30",
+    "n": 216,
+    "type": "Float32Array"
+   },
+   "village.mesh5.uv": {
+    "sha256": "c817ad627ae28c58d528c20e93eefeb5b07130ad19b2d50445a508214244ddb0",
+    "n": 432,
+    "type": "Float32Array"
+   },
+   "village.mesh5.index": {
+    "sha256": "1a54adeec62f16a72678d872a1dbc67a687603301c039659652771aa09e1c2be",
+    "n": 324,
+    "type": "Uint16Array"
+   },
+   "forest.pines0.matrix": {
+    "sha256": "3dfbd5eb56bfe6aca15f752bc1c302a9a21d4ce7071c01ad8a8fd2fc241fe5dd",
+    "n": 2752,
+    "type": "Float32Array"
+   },
+   "forest.pines0.color": {
+    "sha256": "abf22b16db95316ba8ffac40b97fd19baff7154d5a1005a479d8874a2230af4b",
+    "n": 516,
+    "type": "Float32Array"
+   },
+   "forest.pines1.matrix": {
+    "sha256": "ca7c65ce3c30449f329bd0e8a1cefbdcbf425c51bd350cfe41c0afa27736ee1e",
+    "n": 4192,
+    "type": "Float32Array"
+   },
+   "forest.pines1.color": {
+    "sha256": "0ce6a3cb19f4dc60189d3d62218bba15462b7ec71a14a0bfd92da382b0c46ba7",
+    "n": 786,
+    "type": "Float32Array"
+   },
+   "forest.pines2.matrix": {
+    "sha256": "2c5cbed2401e74278b89798709d92c03cbdc7ef78fa65a7c8ffe45ecf5e8b74b",
+    "n": 3056,
+    "type": "Float32Array"
+   },
+   "forest.pines2.color": {
+    "sha256": "0e3ad1fc6b07d1c8f43d4ae2616e566a496cb3f00a82bd74f420ab2a47095eb3",
+    "n": 573,
+    "type": "Float32Array"
+   },
+   "forest.pines3.matrix": {
+    "sha256": "2a9b4c4d49484e9e3d3fa4de278ba9ba92feee7ab4ffe09bc52032aa8ea2968e",
+    "n": 4672,
+    "type": "Float32Array"
+   },
+   "forest.pines3.color": {
+    "sha256": "30871f6fc2b580661a7ad7c1f2f4b751cfbb222b12bda385916c85837c9c229f",
+    "n": 876,
+    "type": "Float32Array"
+   },
+   "forest.bushes.matrix": {
+    "sha256": "a6f7de853587bda469a62283505ef908d1c9e46f1379eaa6fe60b3762e7c07b1",
+    "n": 3856,
+    "type": "Float32Array"
+   },
+   "forest.bushes.color": {
+    "sha256": "1df9f44915a0d71e0674f4ba93c0b4b15d8b96855f9edd193edd49185738a5da",
+    "n": 723,
+    "type": "Float32Array"
+   },
+   "forest.rocks.matrix": {
+    "sha256": "b362409c3c92b449d435f03b5d038f301f545fb6d08b5d7f068e048ae73f5394",
+    "n": 6080,
+    "type": "Float32Array"
+   },
+   "forest.rocks.color": {
+    "sha256": "b3b91545e6ddaeec6c79911a4c259bb4526e432c6048929da128cbd77bd83b21",
+    "n": 1140,
+    "type": "Float32Array"
+   }
+  },
+  "r40": {
+   "grid.heights": {
+    "sha256": "7012f8612e1ee9c3c76b7f990b77680c1db20f25f997db59b2000c539be7eb22",
+    "n": 119286,
+    "type": "Float32Array"
+   },
+   "terrain.position": {
+    "sha256": "e9c666e749909486237a020eae7cf574e78cf494c8b7cca1d5ccae43f05d4d30",
+    "n": 299538,
+    "type": "Float32Array"
+   },
+   "terrain.normal": {
+    "sha256": "cc99cdd4b1afa1fdc72dd2710f4bf1b9e82583e6d4f2c9c6cd4e493983886eb2",
+    "n": 299538,
+    "type": "Float32Array"
+   },
+   "terrain.aBiome": {
+    "sha256": "ea88d622a665e002a22748bb0304e96ca5720a8223995843d9ab4ee05da869f4",
+    "n": 399384,
+    "type": "Uint8Array"
+   },
+   "terrain.aExtra": {
+    "sha256": "a25e98bb304a31ca6031d23bd0293911a528c10013de6c085f53370ceeb0b1c0",
+    "n": 199692,
+    "type": "Float32Array"
+   },
+   "terrain.index": {
+    "sha256": "446991226fbf18d653513118b3628d98065268088c025a741eabd0bc4db342c1",
+    "n": 589824,
+    "type": "Uint32Array"
+   },
+   "terrain.casterIndex": {
+    "sha256": "0faade14a312f193884d1c0d681b32f9c2e324111079b272f8207b73d922c56f",
+    "n": 260832,
+    "type": "Uint32Array"
+   },
+   "ocean.index": {
+    "sha256": "09e317e3424618b5565927cb4b74c09a3676f161dc864200f31497d41c0b550c",
+    "n": 98178,
+    "type": "Uint32Array"
+   },
+   "grass.hero.pos": {
+    "sha256": "d47808d663c9438785b76c421ec152a0c3c160cbc2dc770e2e2ccc5a17e41111",
+    "n": 264432,
+    "type": "Float32Array"
+   },
+   "grass.hero.bio": {
+    "sha256": "0c99704af1b60688c30eac703602b85425f343c21c75ec2c3b3b20d7d4a8ff56",
+    "n": 264432,
+    "type": "Float32Array"
+   },
+   "grass.carpet.pos": {
+    "sha256": "89942f4378a1cae6b02bbbe8670d234f5c0b97629a46224849ea5b18db43b033",
+    "n": 487352,
+    "type": "Float32Array"
+   },
+   "grass.carpet.bio": {
+    "sha256": "97124fc19d3ce80f03b936a86a508d88b411fcffa0d5d0b2d026a2138830b313",
+    "n": 487352,
+    "type": "Float32Array"
+   },
+   "grass.flowers.pos": {
+    "sha256": "b0122033bcbc72d268793749836ab2c0670ef3c6e28e537d22313690f7387f28",
+    "n": 20448,
+    "type": "Float32Array"
+   },
+   "grass.flowers.data": {
+    "sha256": "d00bd41b650ee7fc6b56c3746a2d5339f8d3ea95219c1c4c71ac1f39b1781dbe",
+    "n": 20448,
+    "type": "Float32Array"
+   },
+   "village.colliders": {
+    "sha256": "93904cfe1f2b4eb54789f0ecd7d4653007f775d553eb7143706f1838f6eb6cdb",
+    "n": 72,
+    "type": "Float64Array"
+   },
+   "village.mesh0(village).position": {
+    "sha256": "f09a20c936c470e1ee5809120b5baa0738053cfeb7289f86135dccee8d70d53a",
+    "n": 495909,
+    "type": "Float32Array"
+   },
+   "village.mesh0(village).normal": {
+    "sha256": "faed3bb01e5776740e5feaa4bbb76a48efa4ade26dbeab51c377c031e852be21",
+    "n": 495909,
+    "type": "Float32Array"
+   },
+   "village.mesh0(village).color": {
+    "sha256": "85941659d52819eb67e506cafede700a84b0324b8169dd2db001c781f2a8da23",
+    "n": 495909,
+    "type": "Float32Array"
+   },
+   "village.mesh0(village).aGlow": {
+    "sha256": "4e4634622701225fe314e4b2297242f96dcf1bcf5444b64c0afa69f8f8967791",
+    "n": 661212,
+    "type": "Float32Array"
+   },
+   "village.mesh0(village).index": {
+    "sha256": "79d188f41f7610f9f894a7a76849c6504b6f9749046a4880dc92649bd30aed7e",
+    "n": 213408,
+    "type": "Uint32Array"
+   },
+   "village.mesh1.position": {
+    "sha256": "53207cbf2febc4aad9b2a00559f040218beedf700a798f8929811f926ec1a758",
+    "n": 6132,
+    "type": "Float32Array"
+   },
+   "village.mesh1.normal": {
+    "sha256": "a033bae17ed46c90c44e7a762de57b78e8c78f591081434fe383fa74d3143c54",
+    "n": 6132,
+    "type": "Float32Array"
+   },
+   "village.mesh1.color": {
+    "sha256": "784c4056daf791d28b4e6c462a4b8943c478a26415740c0e2b2e1c76ea71fc9c",
+    "n": 6132,
+    "type": "Float32Array"
+   },
+   "village.mesh1.aGlow": {
+    "sha256": "f7ecdc69597f4d2192a9f7f0b1b50e92825db986a9d1ca6a32471e4e9ceef9d1",
+    "n": 8176,
+    "type": "Float32Array"
+   },
+   "village.mesh1.index": {
+    "sha256": "a5221e860521d6f368301d39a62cc7b19964ea1212cbf5ea4b7ced52de4d7b49",
+    "n": 2976,
+    "type": "Uint16Array"
+   },
+   "village.mesh2.position": {
+    "sha256": "9f0d9aa59a579ee047561932fdc2f6e319d94ccde43697ea3351ac37c83d47e5",
+    "n": 3204,
+    "type": "Float32Array"
+   },
+   "village.mesh2.normal": {
+    "sha256": "3f2f5cef78dedb3390502661cf49946a4d850cc218f56a3c16366e178c57e42d",
+    "n": 3204,
+    "type": "Float32Array"
+   },
+   "village.mesh2.color": {
+    "sha256": "fc166f03c69dfacc568bbbaaa51d7408760c1cc6e1139164c8953796e8b44f5b",
+    "n": 3204,
+    "type": "Float32Array"
+   },
+   "village.mesh2.aGlow": {
+    "sha256": "d20cfd077e06455f685e4871e3d7bce9ec5cdebaf57cd85088766f7cabe88f4e",
+    "n": 4272,
+    "type": "Float32Array"
+   },
+   "village.mesh2.index": {
+    "sha256": "fcd48087e5413456b1fee4286a480cab41b492cc842a89b222f47ed74cb4da5c",
+    "n": 2472,
+    "type": "Uint16Array"
+   },
+   "village.mesh3.position": {
+    "sha256": "a81fe5204b3d6eb6b4b67845256095b39e76cbafbcbcfb1df2418c184385a5f9",
+    "n": 300,
+    "type": "Float32Array"
+   },
+   "village.mesh3.aAxis": {
+    "sha256": "81959e22cf3726a56cf5852d1dacaa7850d8cf60eda0cbdae97d192b0cff5739",
+    "n": 300,
+    "type": "Float32Array"
+   },
+   "village.mesh3.index": {
+    "sha256": "8f198462eb5f3b26e196e7e848ab284fe76b786953531625a87f8805b5c008fc",
+    "n": 288,
+    "type": "Uint16Array"
+   },
+   "village.mesh4.position": {
+    "sha256": "f93624317a698acc777b6f8d093acf23ed636489e36c115955d6cd51315f1c01",
+    "n": 12,
+    "type": "Float32Array"
+   },
+   "village.mesh4.normal": {
+    "sha256": "796f0b940d4268e7d9ccbd67f52dca773c768e372dae64d3c1b1caf59e6c8247",
+    "n": 12,
+    "type": "Float32Array"
+   },
+   "village.mesh4.uv": {
+    "sha256": "f3a0a46301c6859e5b64beadee234c4eeec1dec8c4735dc7bf40ea09e762e189",
+    "n": 8,
+    "type": "Float32Array"
+   },
+   "village.mesh4.index": {
+    "sha256": "e6681333c21d3bedc5c5d4ea4503e8acc5b95e8d8e2aabffd97d12425a145443",
+    "n": 6,
+    "type": "Uint16Array"
+   },
+   "village.mesh5.position": {
+    "sha256": "d8d145bdabfcb43297b6455681c167c7c929639ddef2e818dce2c22a8bcd6c05",
+    "n": 648,
+    "type": "Float32Array"
+   },
+   "village.mesh5.aBase": {
+    "sha256": "d8d145bdabfcb43297b6455681c167c7c929639ddef2e818dce2c22a8bcd6c05",
+    "n": 648,
+    "type": "Float32Array"
+   },
+   "village.mesh5.aWind": {
+    "sha256": "2023a4e2c2cd70a815f6d8be940f78302ce2b9f31810bb52259cfa12b27b3aa1",
+    "n": 648,
+    "type": "Float32Array"
+   },
+   "village.mesh5.aSeed": {
+    "sha256": "d44f0923e625b5c284d75578e485b06b611768ead257e533c70db2df785b1e30",
+    "n": 216,
+    "type": "Float32Array"
+   },
+   "village.mesh5.uv": {
+    "sha256": "c817ad627ae28c58d528c20e93eefeb5b07130ad19b2d50445a508214244ddb0",
+    "n": 432,
+    "type": "Float32Array"
+   },
+   "village.mesh5.index": {
+    "sha256": "1a54adeec62f16a72678d872a1dbc67a687603301c039659652771aa09e1c2be",
+    "n": 324,
+    "type": "Uint16Array"
+   },
+   "forest.pines0.matrix": {
+    "sha256": "85091eb7815445eed6346f10e35c415465eae54816166f7baf53b0f5ebdc2c31",
+    "n": 1824,
+    "type": "Float32Array"
+   },
+   "forest.pines0.color": {
+    "sha256": "df1b4edad95363a8f8375fde294f8f8f4d7858a144f24e065477a4db4dcbbf39",
+    "n": 342,
+    "type": "Float32Array"
+   },
+   "forest.pines1.matrix": {
+    "sha256": "46a66702b35225af4dd5687012c49217a35793fb97ffd880c1ea6a0966ad83e4",
+    "n": 1632,
+    "type": "Float32Array"
+   },
+   "forest.pines1.color": {
+    "sha256": "93304204e1d84d6c57a1bf8b7a16056bb23082f8e8f734382392795a4b71c0d7",
+    "n": 306,
+    "type": "Float32Array"
+   },
+   "forest.pines2.matrix": {
+    "sha256": "b062601c8e6a8a17b2654c62efe27a9aca7748f0d1dfebf740bdd1afb6626253",
+    "n": 1104,
+    "type": "Float32Array"
+   },
+   "forest.pines2.color": {
+    "sha256": "44ff5ae2e9ad6b9dedefd98841596a3f11161235a8bf8e12e8fc87d20a4b6d73",
+    "n": 207,
+    "type": "Float32Array"
+   },
+   "forest.pines3.matrix": {
+    "sha256": "0859effc5d4a3e1521b2d00e40d6d165f91a1c4016d69d65ad11adcde2169673",
+    "n": 2048,
+    "type": "Float32Array"
+   },
+   "forest.pines3.color": {
+    "sha256": "40e8e12f9814b515abda43242242b56d203dc2466eb8cec1333813c0c6ed853f",
+    "n": 384,
+    "type": "Float32Array"
+   },
+   "forest.bushes.matrix": {
+    "sha256": "935081ef153e1a4bb13c8eed650b7c8d38e9f597be01bcede5563c58d11d6faf",
+    "n": 2208,
+    "type": "Float32Array"
+   },
+   "forest.bushes.color": {
+    "sha256": "0773d12d78672157fb0c3dd15a04303af43655a13bab4136dda3a6ba2032d6a4",
+    "n": 414,
+    "type": "Float32Array"
+   },
+   "forest.rocks.matrix": {
+    "sha256": "3c8c4fbcce30bd712741905beb6064d6cdb66d79fdfe21f00edf870652eba24f",
+    "n": 6112,
+    "type": "Float32Array"
+   },
+   "forest.rocks.color": {
+    "sha256": "da9f806f4d92925d5adea574318783c61fc6915af28df32c628cdd4530397562",
+    "n": 1146,
+    "type": "Float32Array"
+   }
+  },
+  "r120": {
+   "grid.heights": {
+    "sha256": "0087c162cadd526db91b224a78a3fbc87862ebaa5e17b748b00256cb6eb0556c",
+    "n": 945654,
+    "type": "Float32Array"
+   },
+   "terrain.position": {
+    "sha256": "49f19500e98976ad298cfd1b743adf9af7c77d2c9cf4d9e6c8a034cebbe17146",
+    "n": 2668050,
+    "type": "Float32Array"
+   },
+   "terrain.normal": {
+    "sha256": "d88184e911c81f8434768609f2bccb1d139ba3f723a3e9871b42e54a59c59158",
+    "n": 2668050,
+    "type": "Float32Array"
+   },
+   "terrain.aBiome": {
+    "sha256": "7ec85b0cdb16b5ed4804d0760e6abd3ea6245ec4da4b73d5a6f814f2bb4cc6e1",
+    "n": 3557400,
+    "type": "Uint8Array"
+   },
+   "terrain.aExtra": {
+    "sha256": "b43f1b310087f21672249d564659f06cc59597c5b2061604200ae0f111ea4490",
+    "n": 1778700,
+    "type": "Float32Array"
+   },
+   "terrain.index": {
+    "sha256": "41327fd6cd5ff4d4e4211e144db7860e15f650e20f69715ae1fec4fe4658679e",
+    "n": 5308416,
+    "type": "Uint32Array"
+   },
+   "terrain.casterIndex": {
+    "sha256": "5797bf33245b43832ca25351d9bd6869e59bc14dd7bd81a517688dcf81b2818f",
+    "n": 2318718,
+    "type": "Uint32Array"
+   },
+   "ocean.index": {
+    "sha256": "133fd1b77de9c3333dcad3462bc4e7845bb6d421480ed450054d288b6a439bad",
+    "n": 871752,
+    "type": "Uint32Array"
+   },
+   "grass.hero.pos": {
+    "sha256": "49b5a072fb3ea8421d4d621de1190eb505c18e1c9b273804a977c82aea5a634d",
+    "n": 571544,
+    "type": "Float32Array"
+   },
+   "grass.hero.bio": {
+    "sha256": "3f2bef6468f0bb8239873b899a01598cd085c2e7ea45b2e671cc9a7a255b4c16",
+    "n": 571544,
+    "type": "Float32Array"
+   },
+   "grass.carpet.pos": {
+    "sha256": "7a5352a285db58b3ca95d40aebd20f32a01dd831267cfd1e032c52e90c028d16",
+    "n": 1062840,
+    "type": "Float32Array"
+   },
+   "grass.carpet.bio": {
+    "sha256": "33613d0facd43f0696efc285188def024e9e6d75ee394982f2e48573ba33e5d8",
+    "n": 1062840,
+    "type": "Float32Array"
+   },
+   "grass.flowers.pos": {
+    "sha256": "5af59b388174f09505e4bc724d086e882012db04e3f4f64193f10846559aaf17",
+    "n": 49628,
+    "type": "Float32Array"
+   },
+   "grass.flowers.data": {
+    "sha256": "c8115edfac86811b5e2b1f3b3d516fca3c02140d919191f546bfd7b80889da99",
+    "n": 49628,
+    "type": "Float32Array"
+   },
+   "village.colliders": {
+    "sha256": "a4d01ecd26101bfc7358e37cf03681e673c779044a4d2c2592a323bc5070a31e",
+    "n": 72,
+    "type": "Float64Array"
+   },
+   "village.mesh0(village).position": {
+    "sha256": "46f8513c9e0be4e659ebc3bb7a143b962336c0546bd57f7d644742cbb06b8017",
+    "n": 509757,
+    "type": "Float32Array"
+   },
+   "village.mesh0(village).normal": {
+    "sha256": "7e8bc0453d288f68155de918e9ca130c8646badf2812c0eef7453421caf51a4e",
+    "n": 509757,
+    "type": "Float32Array"
+   },
+   "village.mesh0(village).color": {
+    "sha256": "932dba5f8413358d87e880a9ed4d9e529c7492ce7d613303092d68fae0198033",
+    "n": 509757,
+    "type": "Float32Array"
+   },
+   "village.mesh0(village).aGlow": {
+    "sha256": "f9f365a61b88a52073c97274b794ec8b25d008695e963978b2f0f0eefa892ad5",
+    "n": 679676,
+    "type": "Float32Array"
+   },
+   "village.mesh0(village).index": {
+    "sha256": "b6ecbc148448abeea10659ba8a186ed2f3570c530fa056056870dc3a0816edde",
+    "n": 222852,
+    "type": "Uint32Array"
+   },
+   "village.mesh1.position": {
+    "sha256": "53207cbf2febc4aad9b2a00559f040218beedf700a798f8929811f926ec1a758",
+    "n": 6132,
+    "type": "Float32Array"
+   },
+   "village.mesh1.normal": {
+    "sha256": "a033bae17ed46c90c44e7a762de57b78e8c78f591081434fe383fa74d3143c54",
+    "n": 6132,
+    "type": "Float32Array"
+   },
+   "village.mesh1.color": {
+    "sha256": "784c4056daf791d28b4e6c462a4b8943c478a26415740c0e2b2e1c76ea71fc9c",
+    "n": 6132,
+    "type": "Float32Array"
+   },
+   "village.mesh1.aGlow": {
+    "sha256": "f7ecdc69597f4d2192a9f7f0b1b50e92825db986a9d1ca6a32471e4e9ceef9d1",
+    "n": 8176,
+    "type": "Float32Array"
+   },
+   "village.mesh1.index": {
+    "sha256": "a5221e860521d6f368301d39a62cc7b19964ea1212cbf5ea4b7ced52de4d7b49",
+    "n": 2976,
+    "type": "Uint16Array"
+   },
+   "village.mesh2.position": {
+    "sha256": "9f0d9aa59a579ee047561932fdc2f6e319d94ccde43697ea3351ac37c83d47e5",
+    "n": 3204,
+    "type": "Float32Array"
+   },
+   "village.mesh2.normal": {
+    "sha256": "3f2f5cef78dedb3390502661cf49946a4d850cc218f56a3c16366e178c57e42d",
+    "n": 3204,
+    "type": "Float32Array"
+   },
+   "village.mesh2.color": {
+    "sha256": "fc166f03c69dfacc568bbbaaa51d7408760c1cc6e1139164c8953796e8b44f5b",
+    "n": 3204,
+    "type": "Float32Array"
+   },
+   "village.mesh2.aGlow": {
+    "sha256": "d20cfd077e06455f685e4871e3d7bce9ec5cdebaf57cd85088766f7cabe88f4e",
+    "n": 4272,
+    "type": "Float32Array"
+   },
+   "village.mesh2.index": {
+    "sha256": "fcd48087e5413456b1fee4286a480cab41b492cc842a89b222f47ed74cb4da5c",
+    "n": 2472,
+    "type": "Uint16Array"
+   },
+   "village.mesh3.position": {
+    "sha256": "a81fe5204b3d6eb6b4b67845256095b39e76cbafbcbcfb1df2418c184385a5f9",
+    "n": 300,
+    "type": "Float32Array"
+   },
+   "village.mesh3.aAxis": {
+    "sha256": "81959e22cf3726a56cf5852d1dacaa7850d8cf60eda0cbdae97d192b0cff5739",
+    "n": 300,
+    "type": "Float32Array"
+   },
+   "village.mesh3.index": {
+    "sha256": "8f198462eb5f3b26e196e7e848ab284fe76b786953531625a87f8805b5c008fc",
+    "n": 288,
+    "type": "Uint16Array"
+   },
+   "village.mesh4.position": {
+    "sha256": "f93624317a698acc777b6f8d093acf23ed636489e36c115955d6cd51315f1c01",
+    "n": 12,
+    "type": "Float32Array"
+   },
+   "village.mesh4.normal": {
+    "sha256": "796f0b940d4268e7d9ccbd67f52dca773c768e372dae64d3c1b1caf59e6c8247",
+    "n": 12,
+    "type": "Float32Array"
+   },
+   "village.mesh4.uv": {
+    "sha256": "f3a0a46301c6859e5b64beadee234c4eeec1dec8c4735dc7bf40ea09e762e189",
+    "n": 8,
+    "type": "Float32Array"
+   },
+   "village.mesh4.index": {
+    "sha256": "e6681333c21d3bedc5c5d4ea4503e8acc5b95e8d8e2aabffd97d12425a145443",
+    "n": 6,
+    "type": "Uint16Array"
+   },
+   "village.mesh5.position": {
+    "sha256": "8af1e53e1525450537a43560a02cd5e0a52f1e361a27db2c5400867bbb8aeb92",
+    "n": 648,
+    "type": "Float32Array"
+   },
+   "village.mesh5.aBase": {
+    "sha256": "8af1e53e1525450537a43560a02cd5e0a52f1e361a27db2c5400867bbb8aeb92",
+    "n": 648,
+    "type": "Float32Array"
+   },
+   "village.mesh5.aWind": {
+    "sha256": "59f6c246799fe289123a010e5f4bafadb72b21c0fdfe2578083b0f22a58d9f60",
+    "n": 648,
+    "type": "Float32Array"
+   },
+   "village.mesh5.aSeed": {
+    "sha256": "d44f0923e625b5c284d75578e485b06b611768ead257e533c70db2df785b1e30",
+    "n": 216,
+    "type": "Float32Array"
+   },
+   "village.mesh5.uv": {
+    "sha256": "c817ad627ae28c58d528c20e93eefeb5b07130ad19b2d50445a508214244ddb0",
+    "n": 432,
+    "type": "Float32Array"
+   },
+   "village.mesh5.index": {
+    "sha256": "1a54adeec62f16a72678d872a1dbc67a687603301c039659652771aa09e1c2be",
+    "n": 324,
+    "type": "Uint16Array"
+   },
+   "forest.pines0.matrix": {
+    "sha256": "813da96bf92a6b54b6bba4a704a582e99706774eaf5ef829fe5abddb57ba0205",
+    "n": 2560,
+    "type": "Float32Array"
+   },
+   "forest.pines0.color": {
+    "sha256": "4e3c34fcb1adcc1ebe87724cf4c4d7fac72da29ab4ce8380760c758f6b1a07e6",
+    "n": 480,
+    "type": "Float32Array"
+   },
+   "forest.pines1.matrix": {
+    "sha256": "dbe46575c95eb57ce83dc339e6b4a57751ba55d33261f800e505ca5f57cdb293",
+    "n": 3520,
+    "type": "Float32Array"
+   },
+   "forest.pines1.color": {
+    "sha256": "7c1eebdc309569b90d6acde7657c06bdca53614a528999b49053ea69af9a80e1",
+    "n": 660,
+    "type": "Float32Array"
+   },
+   "forest.pines2.matrix": {
+    "sha256": "29de4a44b7770858499a6a393c77eb1dec5bb9445c0a95f54fcf58eea7af52b9",
+    "n": 2592,
+    "type": "Float32Array"
+   },
+   "forest.pines2.color": {
+    "sha256": "7a765ee3b4c76c09d8f86398c08569ee692d2ec51ac83f114b1faa91fc96a900",
+    "n": 486,
+    "type": "Float32Array"
+   },
+   "forest.pines3.matrix": {
+    "sha256": "891a9f21e12ca06d2571271b6c1ffcc65a79f66c19fd52ab40d6d6246cc347f8",
+    "n": 3008,
+    "type": "Float32Array"
+   },
+   "forest.pines3.color": {
+    "sha256": "5d5483f4ede7f1b5e7aa59c883a9685c9f79b4254ffaefadba217ba9114265a9",
+    "n": 564,
+    "type": "Float32Array"
+   },
+   "forest.bushes.matrix": {
+    "sha256": "ee229c9bc92559ffdf443995285dfc9759f2fe17127ebfac00b13de0f339a7fe",
+    "n": 3120,
+    "type": "Float32Array"
+   },
+   "forest.bushes.color": {
+    "sha256": "cf74194ccbcd12bfe8a25ef26d3a6313f3407422283805676f645872a5bdb886",
+    "n": 585,
+    "type": "Float32Array"
+   },
+   "forest.rocks.matrix": {
+    "sha256": "41355914474cc5994f3dd672e1371d4eed1be08f45eb20514eb132c16dd87fd5",
+    "n": 6096,
+    "type": "Float32Array"
+   },
+   "forest.rocks.color": {
+    "sha256": "877bc380bd0c02918d14dd4b5db58caed09132b55a0597cb29d03ec1c83259a7",
+    "n": 1143,
+    "type": "Float32Array"
+   }
+  },
+  "covers": {
+   "grid.heights": {
+    "sha256": "a00b74ff57b7ba6b45d49e8c7115c6d8ab4b24af805c1e6256825075d50052da",
+    "n": 252150,
+    "type": "Float32Array"
+   },
+   "terrain.position": {
+    "sha256": "240d6bdae1a27e7bd43d748fadab1c539127d61e2150b91e35a22d9723cceb1b",
+    "n": 670482,
+    "type": "Float32Array"
+   },
+   "terrain.normal": {
+    "sha256": "b82fee3f3653def7f64029d0849f53102c221f42a46f7906b75f368cb1128625",
+    "n": 670482,
+    "type": "Float32Array"
+   },
+   "terrain.aBiome": {
+    "sha256": "60eaeca3d12d3beaca9402b1b770af35a6ae24fb9027d8cf3a4e90c53086d12d",
+    "n": 893976,
+    "type": "Uint8Array"
+   },
+   "terrain.aExtra": {
+    "sha256": "5b7ba1ac03d7746348ec9cbd8dbeaba6b67a1ed52a7232c5cbdb807eebb53a2f",
+    "n": 446988,
+    "type": "Float32Array"
+   },
+   "terrain.aCover": {
+    "sha256": "5cb07c65b8dfeb4d23a0e95ac0159ee65461424107bdcaef6e8be445c2a9cf21",
+    "n": 893976,
+    "type": "Uint8Array"
+   },
+   "terrain.index": {
+    "sha256": "402676b0821c1591b630ba31993a5400dab65f00343f54cd96f8b31eb614faee",
+    "n": 1327104,
+    "type": "Uint32Array"
+   },
+   "terrain.casterIndex": {
+    "sha256": "72fcf9fa71cf31bd98d06234dc79c061288f0f582aef8d02729202fd6b687463",
+    "n": 582696,
+    "type": "Uint32Array"
+   },
+   "ocean.index": {
+    "sha256": "80d115dc1475024c2a6119070de9e66bd9721723bd7edea0c8fd1cb1ec7516a5",
+    "n": 220512,
+    "type": "Uint32Array"
+   },
+   "grass.hero.pos": {
+    "sha256": "4d1a60d261cd8ffd745c723d1769c6465b2abd6163bcd88dc20b3266e9568e34",
+    "n": 299620,
+    "type": "Float32Array"
+   },
+   "grass.hero.bio": {
+    "sha256": "c59b8c668635cd06088810547f07de064393b6cf9d1552e27f750084c4810074",
+    "n": 299620,
+    "type": "Float32Array"
+   },
+   "grass.carpet.pos": {
+    "sha256": "b6422e7678393a79f9cdc4fda1d9c6b1c3a2ea82e8b4583862871bfff54edf20",
+    "n": 557652,
+    "type": "Float32Array"
+   },
+   "grass.carpet.bio": {
+    "sha256": "4e8201c3a52122c2d47f8b745f66dbccff6855c4a3863ce9f4d041b719935eec",
+    "n": 557652,
+    "type": "Float32Array"
+   },
+   "grass.flowers.pos": {
+    "sha256": "5e6bcb2fd23c1f5eb7647114b3fb1ab46ccb9a02d504205b6201b6dbefb9dcbc",
+    "n": 23180,
+    "type": "Float32Array"
+   },
+   "grass.flowers.data": {
+    "sha256": "a08bafae41b6eb2252a501582974c7c0f0d0c4c19b29041016b6aa5dcb7d88f5",
+    "n": 23180,
+    "type": "Float32Array"
+   },
+   "village.colliders": {
+    "sha256": "28a330cfafb38157fde2e1ccfaf256a278df52b17b124dba3e67c11862d604be",
+    "n": 72,
+    "type": "Float64Array"
+   },
+   "village.mesh0(village).position": {
+    "sha256": "73f3476f50c238030f88f10b4a155b4afa673bb5b166d7ccf87dd23de11e0aa5",
+    "n": 495285,
+    "type": "Float32Array"
+   },
+   "village.mesh0(village).normal": {
+    "sha256": "294c010b76d7471db88735d9bc761cf3995fcff862b075ed7f12751d244c97f9",
+    "n": 495285,
+    "type": "Float32Array"
+   },
+   "village.mesh0(village).color": {
+    "sha256": "e960ad6a7165e8506f535f11e04c0f36c771cb4412ba77f0e730f8aaeccc5f75",
+    "n": 495285,
+    "type": "Float32Array"
+   },
+   "village.mesh0(village).aGlow": {
+    "sha256": "b9cacd052ea380ac48a54a03f67d29949f7b7c94712437e97229d0637b5fede4",
+    "n": 660380,
+    "type": "Float32Array"
+   },
+   "village.mesh0(village).index": {
+    "sha256": "48a121fecb605e928a702b96d8b5a0736953d6dde9ed7df334586f6d8118296b",
+    "n": 212988,
+    "type": "Uint32Array"
+   },
+   "village.mesh1.position": {
+    "sha256": "53207cbf2febc4aad9b2a00559f040218beedf700a798f8929811f926ec1a758",
+    "n": 6132,
+    "type": "Float32Array"
+   },
+   "village.mesh1.normal": {
+    "sha256": "a033bae17ed46c90c44e7a762de57b78e8c78f591081434fe383fa74d3143c54",
+    "n": 6132,
+    "type": "Float32Array"
+   },
+   "village.mesh1.color": {
+    "sha256": "784c4056daf791d28b4e6c462a4b8943c478a26415740c0e2b2e1c76ea71fc9c",
+    "n": 6132,
+    "type": "Float32Array"
+   },
+   "village.mesh1.aGlow": {
+    "sha256": "f7ecdc69597f4d2192a9f7f0b1b50e92825db986a9d1ca6a32471e4e9ceef9d1",
+    "n": 8176,
+    "type": "Float32Array"
+   },
+   "village.mesh1.index": {
+    "sha256": "a5221e860521d6f368301d39a62cc7b19964ea1212cbf5ea4b7ced52de4d7b49",
+    "n": 2976,
+    "type": "Uint16Array"
+   },
+   "village.mesh2.position": {
+    "sha256": "9f0d9aa59a579ee047561932fdc2f6e319d94ccde43697ea3351ac37c83d47e5",
+    "n": 3204,
+    "type": "Float32Array"
+   },
+   "village.mesh2.normal": {
+    "sha256": "3f2f5cef78dedb3390502661cf49946a4d850cc218f56a3c16366e178c57e42d",
+    "n": 3204,
+    "type": "Float32Array"
+   },
+   "village.mesh2.color": {
+    "sha256": "fc166f03c69dfacc568bbbaaa51d7408760c1cc6e1139164c8953796e8b44f5b",
+    "n": 3204,
+    "type": "Float32Array"
+   },
+   "village.mesh2.aGlow": {
+    "sha256": "d20cfd077e06455f685e4871e3d7bce9ec5cdebaf57cd85088766f7cabe88f4e",
+    "n": 4272,
+    "type": "Float32Array"
+   },
+   "village.mesh2.index": {
+    "sha256": "fcd48087e5413456b1fee4286a480cab41b492cc842a89b222f47ed74cb4da5c",
+    "n": 2472,
+    "type": "Uint16Array"
+   },
+   "village.mesh3.position": {
+    "sha256": "a81fe5204b3d6eb6b4b67845256095b39e76cbafbcbcfb1df2418c184385a5f9",
+    "n": 300,
+    "type": "Float32Array"
+   },
+   "village.mesh3.aAxis": {
+    "sha256": "81959e22cf3726a56cf5852d1dacaa7850d8cf60eda0cbdae97d192b0cff5739",
+    "n": 300,
+    "type": "Float32Array"
+   },
+   "village.mesh3.index": {
+    "sha256": "8f198462eb5f3b26e196e7e848ab284fe76b786953531625a87f8805b5c008fc",
+    "n": 288,
+    "type": "Uint16Array"
+   },
+   "village.mesh4.position": {
+    "sha256": "f93624317a698acc777b6f8d093acf23ed636489e36c115955d6cd51315f1c01",
+    "n": 12,
+    "type": "Float32Array"
+   },
+   "village.mesh4.normal": {
+    "sha256": "796f0b940d4268e7d9ccbd67f52dca773c768e372dae64d3c1b1caf59e6c8247",
+    "n": 12,
+    "type": "Float32Array"
+   },
+   "village.mesh4.uv": {
+    "sha256": "f3a0a46301c6859e5b64beadee234c4eeec1dec8c4735dc7bf40ea09e762e189",
+    "n": 8,
+    "type": "Float32Array"
+   },
+   "village.mesh4.index": {
+    "sha256": "e6681333c21d3bedc5c5d4ea4503e8acc5b95e8d8e2aabffd97d12425a145443",
+    "n": 6,
+    "type": "Uint16Array"
+   },
+   "village.mesh5.position": {
+    "sha256": "61507af311b42920411cea9d807bbc9232ce0c68ff732317d0f176d7d232e5e5",
+    "n": 648,
+    "type": "Float32Array"
+   },
+   "village.mesh5.aBase": {
+    "sha256": "61507af311b42920411cea9d807bbc9232ce0c68ff732317d0f176d7d232e5e5",
+    "n": 648,
+    "type": "Float32Array"
+   },
+   "village.mesh5.aWind": {
+    "sha256": "27f0dfca4fd7bf30ba3e08d973c8c505179c06a299efb8e5f60af28e08be2c82",
+    "n": 648,
+    "type": "Float32Array"
+   },
+   "village.mesh5.aSeed": {
+    "sha256": "d44f0923e625b5c284d75578e485b06b611768ead257e533c70db2df785b1e30",
+    "n": 216,
+    "type": "Float32Array"
+   },
+   "village.mesh5.uv": {
+    "sha256": "c817ad627ae28c58d528c20e93eefeb5b07130ad19b2d50445a508214244ddb0",
+    "n": 432,
+    "type": "Float32Array"
+   },
+   "village.mesh5.index": {
+    "sha256": "1a54adeec62f16a72678d872a1dbc67a687603301c039659652771aa09e1c2be",
+    "n": 324,
+    "type": "Uint16Array"
+   },
+   "forest.pines0.matrix": {
+    "sha256": "c57fd4be06447ecf183a27bc92e98de83021d4d147cd27daa8785f48d34a826f",
+    "n": 976,
+    "type": "Float32Array"
+   },
+   "forest.pines0.color": {
+    "sha256": "b7af8945b708de3fd7ac75be77b14f31203781d8b35e615537029ef6cc7ba711",
+    "n": 183,
+    "type": "Float32Array"
+   },
+   "forest.pines1.matrix": {
+    "sha256": "d62db4b951e18e51805a27adf67bc330d3791d264f8a7299c65d3d1549d67728",
+    "n": 2112,
+    "type": "Float32Array"
+   },
+   "forest.pines1.color": {
+    "sha256": "a0f5fbca3a23dcfe921ca1515f6d07ebb9a1f2d0c02e686c3318c413d6773aea",
+    "n": 396,
+    "type": "Float32Array"
+   },
+   "forest.pines2.matrix": {
+    "sha256": "d3e272b960eed363c27576d878ff2c928e410b679219b26fd25b5c51190969c0",
+    "n": 2624,
+    "type": "Float32Array"
+   },
+   "forest.pines2.color": {
+    "sha256": "ae95ed242f097c92ac5655e8b7cf9a45323e890f7e96a0e16abfb87c73655dbc",
+    "n": 492,
+    "type": "Float32Array"
+   },
+   "forest.pines3.matrix": {
+    "sha256": "38d3d6555f9dd75188751240b1d0add7b39f0c47d7751d10b2fe97e5f03ed609",
+    "n": 3488,
+    "type": "Float32Array"
+   },
+   "forest.pines3.color": {
+    "sha256": "3d47ede7ce738df578a25d92cbb66ebc79014ec6aaa2cdf0079cdaefa8bf0521",
+    "n": 654,
+    "type": "Float32Array"
+   },
+   "forest.bushes.matrix": {
+    "sha256": "4461e653e1e4834fa245df427c70fdbb3467595af6543f64286eaa71b0175004",
+    "n": 4672,
+    "type": "Float32Array"
+   },
+   "forest.bushes.color": {
+    "sha256": "45dd36de9f58a9b8fdfa57ab1ab6e4818ff73e5ab6f27b2e50afbd81f87dfb98",
+    "n": 876,
+    "type": "Float32Array"
+   },
+   "forest.rocks.matrix": {
+    "sha256": "17bb7aa749e6bd58e9847d698697f6913f0e0921bb1fa30f77f97f849b158957",
+    "n": 6080,
+    "type": "Float32Array"
+   },
+   "forest.rocks.color": {
+    "sha256": "0dd971fee2ca009bf2ecbcab3edb1b3152d10d371d956fa14580d54a41e7be48",
+    "n": 1140,
+    "type": "Float32Array"
+   }
+  },
+  "noVillageLighthouse": {
+   "grid.heights": {
+    "sha256": "a5de7f71a4a0af0a77f679999cba3bca7d395079d1068bba65c4ecae882e9e0d",
+    "n": 252150,
+    "type": "Float32Array"
+   },
+   "terrain.position": {
+    "sha256": "36839bb63d4c9baba834a1b4d51db50e4aff71e20820cd345bdab6c83fba1f70",
+    "n": 670482,
+    "type": "Float32Array"
+   },
+   "terrain.normal": {
+    "sha256": "09309a38cd892f97f4977ad4d3eb455437bca3facb6909d454535b4459d93b31",
+    "n": 670482,
+    "type": "Float32Array"
+   },
+   "terrain.aBiome": {
+    "sha256": "7e37da7160c29044cb15c484df6e429ed0011daf2bea770d9a57bdcaddf4525b",
+    "n": 893976,
+    "type": "Uint8Array"
+   },
+   "terrain.aExtra": {
+    "sha256": "92b96947ef073edd19dc7d5bec0c49e96c91acceaed2c919193e936d958cba6b",
+    "n": 446988,
+    "type": "Float32Array"
+   },
+   "terrain.index": {
+    "sha256": "61d021091c2976c7099bca3d44aaf8a98427446c816315c08091778d7558f092",
+    "n": 1327104,
+    "type": "Uint32Array"
+   },
+   "terrain.casterIndex": {
+    "sha256": "c06d641851bdbcd9ce68a1ca8dde5dc815545e4c669a89274e3bae6e79b4658c",
+    "n": 583278,
+    "type": "Uint32Array"
+   },
+   "ocean.index": {
+    "sha256": "b4e8c71f5cac28aeab9accff7574420aae41d3697e3cff5f4d232d667b293f06",
+    "n": 219846,
+    "type": "Uint32Array"
+   },
+   "grass.hero.pos": {
+    "sha256": "eca302300fcece6bee451d893e2ccd211b0fbbbef0780db30aeb1232a4875e6d",
+    "n": 579956,
+    "type": "Float32Array"
+   },
+   "grass.hero.bio": {
+    "sha256": "eeae608694f647a49534b2e1c81e393b47e8f7117dd0909f140c06d0d4c159da",
+    "n": 579956,
+    "type": "Float32Array"
+   },
+   "grass.carpet.pos": {
+    "sha256": "768eacbd3aa9971c24a2e780fb98683752e365f4ea834d33b2ddbe9e239990a8",
+    "n": 1072848,
+    "type": "Float32Array"
+   },
+   "grass.carpet.bio": {
+    "sha256": "f95017e2e2c4f2093435a5147ce95634553f9aa42c73fa500c1c01a63a7f93b2",
+    "n": 1072848,
+    "type": "Float32Array"
+   },
+   "grass.flowers.pos": {
+    "sha256": "96889cbc6776d3631ed259a705d884e80fd8305c14937d14f4edb48ebcecc1ab",
+    "n": 46264,
+    "type": "Float32Array"
+   },
+   "grass.flowers.data": {
+    "sha256": "b63f0f13175bd8919bb274dc2ed8ab9620f6a9d34a81b2e879d1d8e1db2a7e3a",
+    "n": 46264,
+    "type": "Float32Array"
+   },
+   "village.colliders": {
+    "sha256": "eb714b26bdea2692df38a07ebf4bf90e87c8e6fb775710e7d5273e579cbb589a",
+    "n": 4,
+    "type": "Float64Array"
+   },
+   "village.mesh0(village).position": {
+    "sha256": "df37c9deb4bc0b1da24c4bcc0cfe2f0c59da1ce32d6034a61783846d581ff3b9",
+    "n": 21687,
+    "type": "Float32Array"
+   },
+   "village.mesh0(village).normal": {
+    "sha256": "9bf9bb0efe12d0e29c48687abb3683ec721ce8a9c9fa884fd588464fbeeb142d",
+    "n": 21687,
+    "type": "Float32Array"
+   },
+   "village.mesh0(village).color": {
+    "sha256": "d4a0f2e3634350b10b09731eba813e2c4c5aa85a47e05a9c960524f23fe6ddfc",
+    "n": 21687,
+    "type": "Float32Array"
+   },
+   "village.mesh0(village).aGlow": {
+    "sha256": "2d2931c8c998b894f5da875aa8f77859b094139443edd1eb1a6afffa96a73584",
+    "n": 28916,
+    "type": "Float32Array"
+   },
+   "village.mesh0(village).index": {
+    "sha256": "ab612bbeec9a526af86ff464483300fd54f9636191ee49daa9ae7be6dee32203",
+    "n": 9786,
+    "type": "Uint16Array"
+   },
+   "village.mesh1.position": {
+    "sha256": "53207cbf2febc4aad9b2a00559f040218beedf700a798f8929811f926ec1a758",
+    "n": 6132,
+    "type": "Float32Array"
+   },
+   "village.mesh1.normal": {
+    "sha256": "a033bae17ed46c90c44e7a762de57b78e8c78f591081434fe383fa74d3143c54",
+    "n": 6132,
+    "type": "Float32Array"
+   },
+   "village.mesh1.color": {
+    "sha256": "784c4056daf791d28b4e6c462a4b8943c478a26415740c0e2b2e1c76ea71fc9c",
+    "n": 6132,
+    "type": "Float32Array"
+   },
+   "village.mesh1.aGlow": {
+    "sha256": "f7ecdc69597f4d2192a9f7f0b1b50e92825db986a9d1ca6a32471e4e9ceef9d1",
+    "n": 8176,
+    "type": "Float32Array"
+   },
+   "village.mesh1.index": {
+    "sha256": "a5221e860521d6f368301d39a62cc7b19964ea1212cbf5ea4b7ced52de4d7b49",
+    "n": 2976,
+    "type": "Uint16Array"
+   },
+   "village.mesh2.position": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "n": 0,
+    "type": "Float32Array"
+   },
+   "village.mesh2.aBase": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "n": 0,
+    "type": "Float32Array"
+   },
+   "village.mesh2.aWind": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "n": 0,
+    "type": "Float32Array"
+   },
+   "village.mesh2.aSeed": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "n": 0,
+    "type": "Float32Array"
+   },
+   "village.mesh2.uv": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "n": 0,
+    "type": "Float32Array"
+   },
+   "village.mesh2.index": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "n": 0,
+    "type": "Uint16Array"
+   },
+   "forest.pines0.matrix": {
+    "sha256": "c1a0c0137308387ac5388c9921bd7a0183d8d526c8a86b6e45c5cdfb70ca4ff8",
+    "n": 2512,
+    "type": "Float32Array"
+   },
+   "forest.pines0.color": {
+    "sha256": "fb067365c468490deab23716d753103523afd72a1515682792edfc126b8047ff",
+    "n": 471,
+    "type": "Float32Array"
+   },
+   "forest.pines1.matrix": {
+    "sha256": "b89b9a28faddc9996766a576277df24595e01d12c117b76a0155bc41e4e327db",
+    "n": 3104,
+    "type": "Float32Array"
+   },
+   "forest.pines1.color": {
+    "sha256": "2b1d44d6adf7f1a8458c5f77716ecdfd7ab0707ececffd1457c6c242353f0717",
+    "n": 582,
+    "type": "Float32Array"
+   },
+   "forest.pines2.matrix": {
+    "sha256": "5d2f1e219157bed99f522290d2ee614ee4cbe53ddfe50b5354d4ae7ce66cfcef",
+    "n": 2144,
+    "type": "Float32Array"
+   },
+   "forest.pines2.color": {
+    "sha256": "86718c2b03fc7f209f644e1cd9a9f4114fbf6de02ed2c90150abce7fe8eb92ea",
+    "n": 402,
+    "type": "Float32Array"
+   },
+   "forest.pines3.matrix": {
+    "sha256": "3c38b066cca4549930575620fefd549521bea5089e20f9198f899321e8f91d7f",
+    "n": 3104,
+    "type": "Float32Array"
+   },
+   "forest.pines3.color": {
+    "sha256": "71d7ac49b17c41d919e986c10199537f1959e192a9435b544c7547679f85ca63",
+    "n": 582,
+    "type": "Float32Array"
+   },
+   "forest.bushes.matrix": {
+    "sha256": "4f291a8c4c229f33bdef4bfb4ff4114a0c01d523d911c904bdcae3093e9d206f",
+    "n": 1824,
+    "type": "Float32Array"
+   },
+   "forest.bushes.color": {
+    "sha256": "22509a246e26bc78d95c136579b36ddfceb6a989472294f353e72c7914efd02f",
+    "n": 342,
+    "type": "Float32Array"
+   },
+   "forest.rocks.matrix": {
+    "sha256": "91cea234abf6073f57193252802ff8c94fbd07d72a2e8ea98e9867039d4e91da",
+    "n": 6080,
+    "type": "Float32Array"
+   },
+   "forest.rocks.color": {
+    "sha256": "8d20cd705f93b02739f9c1d63b1c4d0280b1c4125a169efb2156eccc45b459bf",
+    "n": 1140,
+    "type": "Float32Array"
+   }
+  }
+ }
+}

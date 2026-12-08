@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { disposeObjects, type Ctx, type System } from '../core/context';
 import { applyPlanetLighting } from '../core/lighting';
+import type { Planet } from '../core/planet';
 import { GRID_PAD } from '../terrain/grid';
 import { NOISE_GLSL } from '../terrain/glsl';
 import { planetPaths } from '../flora/paths';
@@ -259,14 +260,15 @@ const TERRAIN_CAUSTICS = /* glsl */ `
   #include <aomap_fragment>
 `;
 
-export default function createTerrain(ctx: Ctx): TerrainSystem {
-  const t0 = performance.now();
-  const planet = ctx.planet;
+/**
+ * The terrain's vertex attributes and indices for `planet` (no THREE objects): positions, normals,
+ * biome / cover weights, height + cavity, the full index and the shadow-caster index (`cidx`, `nc` used).
+ */
+export function buildTerrainArrays(planet: Planet) {
   const R = planet.radius;
   const grid = planet.grid;
   const { dirs, heights, gidx } = grid;
   const GRID_N = grid.n;
-  const tGrid = performance.now() - t0;
   const V = GRID_N + 1;
   const vcount = 6 * V * V;
   const pos = new Float32Array(vcount * 3);
@@ -367,6 +369,17 @@ export default function createTerrain(ctx: Ctx): TerrainSystem {
       }
     }
   }
+  return { pos, nrm, biome, cover, extra, idx, cidx, ni, nc };
+}
+
+export default function createTerrain(ctx: Ctx): TerrainSystem {
+  const t0 = performance.now();
+  const planet = ctx.planet;
+  const R = planet.radius;
+  const grid = planet.grid;
+  const tGrid = performance.now() - t0;
+  const covers = planet.hasCovers;
+  const { pos, nrm, biome, cover, extra, idx, cidx, ni, nc } = buildTerrainArrays(planet);
 
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));

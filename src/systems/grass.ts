@@ -312,7 +312,7 @@ const ss = (a: number, b: number, x: number) => {
 
 interface Tufts { pos: Float32Array; bio: Float32Array; count: number }
 
-function place(planet: Planet) {
+export function place(planet: Planet) {
   const R = planet.radius;
   const { simplex3 } = planet.noise;
   const heightAtXYZ = (x: number, y: number, z: number) => planet.heightAtXYZ(x, y, z);
