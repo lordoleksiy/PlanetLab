@@ -89,9 +89,9 @@ forest, desert, snow, tundra, swamp or rock.
 
 ### Prompt → Planet
 
-A panel in the bottom-left corner takes plain-language changes: "a new frozen world of islands", "a snowy
-mountain right here", "turn the hills into a desert", "make the whole planet hot and dry", "undo". Press
-Enter in the game to type. The request, the current spec and where you stand go to a model, which
+The **Reshape the world** button in the bottom-left corner (or Enter in the game) opens a box that takes plain-language changes: "a new frozen world of islands", "a snowy
+mountain right here", "turn the hills into a desert", "make the whole planet hot and dry", "undo". The box
+closes when you send; progress and the result show in a small note above the button, with Undo on it. The request, the current spec and where you stand go to a model, which
 returns the next spec, and the world is rebuilt from it. Edits to the same world keep you where you
 are. Undo (the button, Ctrl+Z or saying it) restores the previous spec without asking the model.
 
