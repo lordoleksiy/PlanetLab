@@ -63,9 +63,9 @@ export class Hud {
     root.className = 'tp-root';
     root.innerHTML = `
       <div class="tp-scrim"></div>
-      <div class="tp-title" role="dialog" aria-label="Tiny Planet">
+      <div class="tp-title" role="dialog" aria-label="PlanetLab">
         <div class="tp-eyebrow"><span class="tp-ico">${ICON.planet}</span>A pocket-sized world</div>
-        <h1>Tiny Planet</h1>
+        <h1>PlanetLab</h1>
         <p class="tp-sub">Wander the beaches, climb the windmill hill, and fly up to watch the sunset sweep around the world.</p>
         <button class="tp-cta" type="button"><span class="tp-pulse"></span>Click to play</button>
         ${LEGEND}

@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Tiny Planet</title>
+    <title>PlanetLab</title>
     <style>
       html, body { margin: 0; height: 100%; overflow: hidden; background: #05070d; }
       #game { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
@@ -24,8 +24,8 @@
 <!-- star-toast: asks once, after 2 minutes of play, for a GitHub star -->
 <script>
 (function () {
-  var REPO = "https://github.com/StarKnightt/tiny-planet";
-  var KEY = "starToast:tiny-planet";
+  var REPO = "https://github.com/lordoleksiy/PlanetLab";
+  var KEY = "starToast:planetlab";
   try {
     var q = new URLSearchParams(location.search);
     if (q.get("hud") === "0" || q.has("record") || q.has("nostar")) return;
