@@ -25,7 +25,7 @@ export async function openRouterPlanet(key: string, model: OpenRouterModel, req:
   try {
     res = await fetch('https://openrouter.ai/api/v1/chat/completions', {
       method: 'POST',
-      headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json', 'X-Title': 'Tiny Planet' },
+      headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json', 'X-Title': 'PlanetLab' },
       body: JSON.stringify({
         model,
         messages: [{ role: 'system', content: SYSTEM }, { role: 'user', content: buildUserMessage(req) }],

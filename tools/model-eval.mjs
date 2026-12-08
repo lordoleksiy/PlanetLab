@@ -190,7 +190,7 @@ async function call(model, c) {
   const t0 = Date.now();
   const res = await fetch('https://openrouter.ai/api/v1/chat/completions', {
     method: 'POST',
-    headers: { Authorization: `Bearer ${KEY}`, 'Content-Type': 'application/json', 'X-Title': 'Tiny Planet eval' },
+    headers: { Authorization: `Bearer ${KEY}`, 'Content-Type': 'application/json', 'X-Title': 'PlanetLab eval' },
     body: JSON.stringify({
       model,
       messages: [{ role: 'system', content: P.SYSTEM }, { role: 'user', content }],

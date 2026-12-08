@@ -1,4 +1,7 @@
-# Tiny Planet
+# PlanetLab
+
+A fork of [Tiny Planet](https://github.com/StarKnightt/tiny-planet) by Prasenjit, with Prompt → Planet:
+describe a change in plain words and a model reshapes the world.
 
 A small round world you can walk and fly around in the browser, built in Three.js. It has a turquoise
 sea and pale beaches, rolling grass hills that sway in the wind, a pine forest, a village of eleven
@@ -15,7 +18,7 @@ models, textures, fonts or audio were downloaded.
 
 ![Flying over the windmill and into the village square as the sun sets](media/tiny-planet.gif)
 
-**Play it here: https://starknightt.github.io/tiny-planet/**
+**Play it here: https://lordoleksiy.github.io/PlanetLab/**
 
 You need a keyboard and a mouse. It was built and measured in Chrome on Windows with an RTX 4060.
 
@@ -50,15 +53,15 @@ Click the title screen to start. The mouse is captured until you press Esc.
 ## Running it locally
 
 ```
-git clone https://github.com/StarKnightt/tiny-planet.git
-cd tiny-planet
+git clone https://github.com/lordoleksiy/PlanetLab.git
+cd PlanetLab
 pnpm install
 pnpm dev          # http://127.0.0.1:5173/
 pnpm build        # type-check, then a production build into dist/
 pnpm preview      # serve dist/
 ```
 
-The build uses a relative base, so `dist/` works from any sub-path, including `/tiny-planet/` on
+The build uses a relative base, so `dist/` works from any sub-path, including `/PlanetLab/` on
 GitHub Pages. Pages is deployed by `.github/workflows/deploy.yml` on every push to `main`.
 
 URL options: `?cinematic=1` plays the 20-second fly-in in real time, and `?debug=1` logs the GPU.
@@ -86,9 +89,9 @@ forest, desert, snow, tundra, swamp or rock.
 
 ### Prompt → Planet
 
-A panel in the bottom-left corner takes plain-language changes: "a new frozen world of islands", "a snowy
-mountain right here", "turn the hills into a desert", "make the whole planet hot and dry", "undo". Press
-Enter in the game to type. The request, the current spec and where you stand go to a model, which
+The **Reshape the world** button in the bottom-left corner (or Enter in the game) opens a box that takes plain-language changes: "a new frozen world of islands", "a snowy
+mountain right here", "turn the hills into a desert", "make the whole planet hot and dry", "undo". The box
+closes when you send; progress and the result show in a small note above the button, with Undo on it. The request, the current spec and where you stand go to a model, which
 returns the next spec, and the world is rebuilt from it. Edits to the same world keep you where you
 are. Undo (the button, Ctrl+Z or saying it) restores the previous spec without asking the model.
 
