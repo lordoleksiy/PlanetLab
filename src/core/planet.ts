@@ -4,7 +4,7 @@
 // baked grid / height texture; call dispose() when it is replaced.
 import * as THREE from 'three';
 import { createNoise, rng, type Noise } from './noise';
-import type { ContinentBlob, PlanetSpec, Vec3 } from './planetSpec';
+import { REGION_BIOMES, type ClimateSpec, type ContinentBlob, type PlanetSpec, type RegionBiome, type Vec3 } from './planetSpec';
 import { bakeGrid, makeHeightTexture, type PlanetGrid } from '../terrain/grid';
 
 /**
@@ -41,6 +41,22 @@ export interface Biome {
   grass: number;
   /** 0..1 bare rock (lighthouse cape, steep slopes) */
   rock: number;
+  /** 0..1 snow cover (climate snow line, snow / tundra regions). 0 on the default planet. */
+  snow: number;
+  /** 0..1 dry ground: dust, ochre sand, cracked earth (arid / hot climate, desert regions). */
+  dry: number;
+  /** 0..1 waterlogged ground: bog, mud, puddles (wet climate lowlands, swamp regions). */
+  wet: number;
+}
+
+/** A RegionEdit resolved for this planet. */
+interface Region {
+  d: THREE.Vector3;
+  /** angular radius */
+  a: number;
+  raise: number;
+  flatten: number | null;
+  biome: RegionBiome | null;
 }
 
 const dirOf = (d: Vec3) => new THREE.Vector3(d[0], d[1], d[2]).normalize();
@@ -99,6 +115,8 @@ export class Planet {
   readonly hills: Feature | null;
 
   private readonly blobs: { d: THREE.Vector3; r: number }[];
+  private readonly regions: Region[];
+  private readonly climate: ClimateSpec | null;
   private readonly seaDepth: number;
   private readonly relief: number;
   private readonly seaLevel: number;
@@ -125,6 +143,27 @@ export class Planet {
     this.forest = feature(f.forest, REF_SIZE.forest);
     this.hills = feature(f.hills, REF_SIZE.hills);
     this.blobs = this.continentBlobs().map((b) => ({ d: dirOf(b.dir), r: b.radius }));
+
+    const cl = spec.climate;
+    if (cl && !(Number.isFinite(cl.temperature) && Number.isFinite(cl.moisture))) throw new Error('PlanetSpec.climate needs finite temperature and moisture');
+    this.climate = cl ? { temperature: Math.max(-1, Math.min(1, cl.temperature)), moisture: Math.max(-1, Math.min(1, cl.moisture)) } : null;
+    this.regions = (spec.regions ?? []).map((r, i) => {
+      if (!(r.radius > 0)) throw new Error(`PlanetSpec.regions[${i}].radius must be > 0 (got ${r.radius})`);
+      if (!r.dir || !(Math.hypot(r.dir[0], r.dir[1], r.dir[2]) > 1e-6)) throw new Error(`PlanetSpec.regions[${i}].dir must be a non-zero vector`);
+      if (r.biome != null && !REGION_BIOMES.includes(r.biome)) throw new Error(`PlanetSpec.regions[${i}].biome must be one of ${REGION_BIOMES.join(', ')}`);
+      return {
+        d: dirOf(r.dir),
+        a: Math.min(Math.PI, r.radius / spec.radius),
+        raise: Number.isFinite(r.raise) ? (r.raise as number) : 0,
+        flatten: Number.isFinite(r.flatten) ? (r.flatten as number) : null,
+        biome: r.biome ?? null,
+      };
+    });
+  }
+
+  /** True when biomeAt() can return snow / dry / wet (the planet has a climate or region edits). */
+  get hasCovers(): boolean {
+    return !!this.climate || this.regions.length > 0;
   }
 
   /** The spec's continent blobs, or the ones scattered from the seed. */
@@ -207,6 +246,17 @@ export class Planet {
         h = h + (lh.height - h) * w;
       }
     }
+    // Region edits: a peaked rise (with a little ridged noise on big ones), then a flat-topped pull.
+    for (const r of this.regions) {
+      const a = angle(x, y, z, r.d);
+      if (a >= r.a) continue;
+      if (r.raise) {
+        const peak = smoothstep(r.a, 0, a);
+        const rough = Math.abs(r.raise) > 2 ? 0.3 * fbm3(x * 9 + 2, y * 9 - 5, z * 9 + 1, 3) : 0;
+        h += r.raise * peak * (0.85 + rough);
+      }
+      if (r.flatten !== null) h += (r.flatten - h) * smoothstep(r.a, 0.55 * r.a, a);
+    }
     return h - this.seaLevel;
   }
 
@@ -264,7 +314,40 @@ export class Planet {
     const rock = Math.max(cape, smoothstep(0.22, 0.38, slope));
     let grass = (1 - sand) * (1 - rock) * (1 - 0.75 * forest) * (1 - 0.85 * village) * (h > 0.9 ? 1 : 0);
     if (wm) grass *= smoothstep(0.05 * wm.k, 0.085 * wm.k, aw); // keep the windmill's flat top clear
-    return { h, sand: h > 0 ? sand : 0, forest, village, grass: clamp01(grass), rock };
+    if (!this.climate && !this.regions.length) return { h, sand: h > 0 ? sand : 0, forest, village, grass: clamp01(grass), rock, snow: 0, dry: 0, wet: 0 };
+
+    // Climate and region covers. Only planets that have them take this path (the default planet never does).
+    let snow = 0, dry = 0, wet = 0, rk = rock;
+    const n = fbm3(x * 3.1 - 7, y * 3.1 + 2, z * 3.1 + 11, 2);
+    const cl = this.climate;
+    if (cl) {
+      const t = cl.temperature, m = cl.moisture;
+      // snow line in metres: ~8.5 at temperate (only the highest polar ground), sea level when frozen
+      const line = 8.5 + 9 * t;
+      const score = h + 9 * Math.pow(Math.abs(y), 4) + 1.2 * n;
+      snow = h > 0.3 ? smoothstep(line - 0.8, line + 0.8, score) : 0;
+      dry = smoothstep(0.15, 0.75, -0.9 * m + 0.7 * Math.max(0, t) + 0.35 * n) * (1 - snow);
+      wet = smoothstep(0.25, 0.8, 0.9 * m - 0.4 * Math.max(0, t) + 0.35 * n) * smoothstep(3.5, 1.5, h) * (h > 0.9 ? 1 : 0) * (1 - snow);
+    }
+    const forest0 = forest;
+    for (const r of this.regions) {
+      if (!r.biome) continue;
+      const a = angle(x, y, z, r.d) + n * 0.15 * r.a;
+      if (a >= r.a) continue;
+      const w = smoothstep(r.a, 0.55 * r.a, a);
+      switch (r.biome) {
+        case 'meadow': snow *= 1 - w; dry *= 1 - w; wet *= 1 - w; forest *= 1 - w; rk *= 1 - 0.7 * w; break;
+        case 'forest': forest = Math.max(forest, w * smoothstep(0.9, 1.6, h) * (1 - village)); break;
+        case 'desert': dry = Math.max(dry, w); snow *= 1 - w; wet *= 1 - w; break;
+        case 'snow': snow = Math.max(snow, w * (h > 0.2 ? 1 : 0)); dry *= 1 - w; wet *= 1 - w; break;
+        case 'tundra': snow = Math.max(snow, 0.55 * w * (h > 0.2 ? 1 : 0)); dry = Math.max(dry, 0.35 * w); wet *= 1 - w; break;
+        case 'swamp': wet = Math.max(wet, w * (h > 0.9 ? 1 : 0)); dry *= 1 - w; snow *= 1 - w; break;
+        case 'rock': rk = Math.max(rk, w); break;
+      }
+    }
+    grass *= (1 - snow) * (1 - 0.92 * dry) * (1 - 0.55 * wet) * (1 - 0.75 * Math.max(0, forest - forest0)) * (1 - Math.max(0, rk - rock));
+    forest *= (1 - 0.9 * dry) * (1 - 0.5 * snow) * (1 - 0.5 * wet);
+    return { h, sand: h > 0 ? sand : 0, forest, village, grass: clamp01(grass), rock: rk, snow, dry, wet };
   }
 
   /**

@@ -265,9 +265,11 @@ export default function createPlayer(ctx: Ctx): PlayerSystem {
   let lastMode = '';
   sys.update = (c) => {
     if (c.planet !== planet) {
-      // the world was rebuilt on another planet: respawn there and collect its colliders afresh
+      // the world was rebuilt: on another planet respawn there; on the same one, edited (same seed and
+      // radius), stay put. Either way collect the colliders afresh.
+      const edited = c.planet.spec.seed === planet.spec.seed && c.planet.radius === planet.radius;
       planet = c.planet;
-      ctl.setPlanet(planet);
+      ctl.setPlanet(planet, edited);
       colliders.reset();
     }
     const dt = Math.min(Math.max(c.dt, 0), 0.05);

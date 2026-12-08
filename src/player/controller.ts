@@ -98,11 +98,20 @@ export class Controller {
     this.setPlanet(planet);
   }
 
-  /** Move to another planet: respawn at its spawn point. */
-  setPlanet(planet: Planet) {
+  /**
+   * Move to another planet: respawn at its spawn point. With `keepPose` (the same world, edited) stay where
+   * you are, facing the same way, standing on the new ground (or above it when flying).
+   */
+  setPlanet(planet: Planet, keepPose = false) {
     this.planet = planet;
     this.swimFeet = planet.radius + SWIM_EYE - EYE;
-    this.reset();
+    if (!keepPose) return this.reset();
+    const d = this.pos.clone().normalize();
+    const floor = this.floorRadius(d.x, d.y, d.z);
+    this.pos.copy(d).multiplyScalar(this.flying ? Math.max(this.pos.length(), floor + 1) : floor);
+    this.vel.set(0, 0, 0);
+    this.grounded = !this.flying;
+    this.updateCamera(0, false);
   }
 
   reset() {

@@ -18,6 +18,15 @@ const EXAMPLES = {
   seed42: (d) => ({ ...d, seed: 42, continents: { kind: 'random', count: 8, minRadius: 0.15, maxRadius: 0.5 } }),
   r40: (d) => ({ ...d, radius: 40, gridN: 128 }),
   r120: (d) => ({ ...d, radius: 120, gridN: 384 }),
+  covers: (d) => ({
+    ...d,
+    climate: { temperature: -0.5, moisture: 0.4 },
+    regions: [
+      { label: 'peak', dir: [-0.82, 0.22, 0.52], radius: 26, raise: 11, biome: 'snow' },
+      { label: 'desert', dir: [0.78, 0.32, 0.54], radius: 30, biome: 'desert' },
+      { label: 'lake', dir: [-0.2, -0.05, 0.98], radius: 9, raise: -6 },
+    ],
+  }),
   noVillageLighthouse: (d) => {
     const { village: _v, lighthouse: _l, ...features } = d.features;
     return { ...d, features };
@@ -92,7 +101,7 @@ if (process.argv.includes('--gpu')) {
   const before = await mem();
   console.log(`[gpu] default after load: ${JSON.stringify(before)}`);
 
-  for (const name of ['seed42', 'r40', 'r120', 'noVillageLighthouse', 'default']) {
+  for (const name of ['seed42', 'r40', 'r120', 'covers', 'noVillageLighthouse', 'default']) {
     const spec = specs[name];
     const t0 = Date.now();
     await page.evaluate((spec) => window.__tp.setPlanet(spec), spec);
@@ -112,7 +121,7 @@ if (process.argv.includes('--gpu')) {
   // leak check: 10 rebuilds alternating with another planet, ending on the default one
   const series = [];
   for (let i = 0; i < 10; i++) {
-    const spec = i % 2 ? specs.default : specs.seed42;
+    const spec = i % 2 ? specs.default : i % 4 ? specs.covers : specs.seed42;
     await page.evaluate((spec) => window.__tp.setPlanet(spec), spec);
     await render(spec, 0);
     series.push(await mem());

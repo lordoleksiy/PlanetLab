@@ -56,6 +56,37 @@ export interface AreaPlacement {
   radius: number;
 }
 
+/** Ground cover a region can be repainted with. `meadow` clears the other covers back to grass. */
+export type RegionBiome = 'meadow' | 'forest' | 'desert' | 'snow' | 'tundra' | 'swamp' | 'rock';
+export const REGION_BIOMES: readonly RegionBiome[] = ['meadow', 'forest', 'desert', 'snow', 'tundra', 'swamp', 'rock'];
+
+/**
+ * A local edit: a round patch of the surface, applied on top of everything else in list order.
+ * Its weight is 1 inside ~55% of `radius` and fades to 0 at `radius`.
+ */
+export interface RegionEdit {
+  /** Short name, so later prompts (and undo) can refer to it. */
+  label: string;
+  dir: Vec3;
+  /** Metres along the surface from the centre to where the edit fades out. */
+  radius: number;
+  /** Metres added to the ground (negative digs a basin; enough of it floods it). */
+  raise?: number;
+  /** Pull the ground to this height above sea level (a plateau, a plain). */
+  flatten?: number;
+  /** Repaint the ground cover. */
+  biome?: RegionBiome;
+}
+
+/**
+ * Planet-wide climate. Absent = the hand-made temperate planet, exactly.
+ * temperature: -1 frozen .. 0 temperate .. 1 scorching. moisture: -1 arid .. 0 normal .. 1 soaked.
+ */
+export interface ClimateSpec {
+  temperature: number;
+  moisture: number;
+}
+
 export interface PlanetSpec {
   /** Seeds the terrain noise (and the random continents). */
   seed: number;
@@ -80,6 +111,10 @@ export interface PlanetSpec {
     forest?: AreaPlacement;
     hills?: AreaPlacement;
   };
+  /** Planet-wide climate (snow line, dry and wet ground). Absent = temperate. */
+  climate?: ClimateSpec;
+  /** Local edits, applied in order after the features. */
+  regions?: RegionEdit[];
   /** Cube-sphere grid cells per face edge for the terrain bake (192 -> ~0.5 m spacing at radius 60). Even. */
   gridN: number;
 }

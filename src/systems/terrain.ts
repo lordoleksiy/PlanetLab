@@ -23,8 +23,9 @@ export interface TerrainSystem extends System {
 }
 
 /** Fragment helpers for a planet of radius R with `paths` dirt paths (src/flora/paths.ts). */
-const terrainFragFuncs = (R: number, paths: number) => /* glsl */ `
+const terrainFragFuncs = (R: number, paths: number, covers: boolean) => /* glsl */ `
 ${NOISE_GLSL}
+${covers ? 'varying vec3 vCover;  // snow, dry, wet' : ''}
 varying vec4 vBiome;   // sand, forest, village, rock
 varying vec2 vExtra;   // height, cavity
 varying vec3 vWN;      // world normal (geometric, smooth)
@@ -60,7 +61,7 @@ float tpPaths(vec3 d) {
 `;
 
 /** Colour, with the village square and paths only when the planet has a village. */
-const terrainColor = (hasVillage: boolean) => /* glsl */ `
+const terrainColor = (hasVillage: boolean, covers = false) => /* glsl */ `
   vec3 P = vPlanetPos;
   vec3 up = normalize(P);
   float hgt = vExtra.x;
@@ -183,7 +184,7 @@ const terrainColor = (hasVillage: boolean) => /* glsl */ `
   col = mix(col, dirt, path * (1.0 - plaza));
   col = mix(col, sandC, sandW);
   col = mix(col, rockC, rockW);
-
+${covers ? TERRAIN_COVERS : ''}
   // --- seabed: wet sand -> pale green -> deep blue-green ---
   if (hgt < 0.1) {
     float dep = -hgt;
@@ -199,6 +200,38 @@ const terrainColor = (hasVillage: boolean) => /* glsl */ `
   float tpBump = mix(0.35, 0.8, rockW) * (1.0 - 0.5 * villageW * (1.0 - plaza)) + 0.3 * plaza;
   float tpRipple = sandW * (1.0 - wet * 0.6) * rippleF;
   float tpRipPh = ripPh;
+`;
+
+/**
+ * Climate / region covers on top of the composed land colour (only on planets that have them, so the
+ * default planet's shader is unchanged). vCover = snow, dry, wet.
+ */
+const TERRAIN_COVERS = /* glsl */ `
+  float snowW = 0.0, wetW = 0.0;
+  if (hgt > 0.0) {
+    float cSnow = vCover.x, cDry = vCover.y, cWet = vCover.z;
+    // dry: ochre dust and cracked pale earth
+    vec3 dryC = mix(srgb(vec3(0.86, 0.66, 0.42)), srgb(vec3(0.74, 0.52, 0.32)), smoothstep(-0.4, 0.6, nMid + 0.5 * nSm));
+    vec3 crk = tpVoronoi(P * 1.3);
+    dryC *= 1.0 - 0.22 * (1.0 - smoothstep(0.0, 0.06, crk.y - crk.x)) * AAF(1.3) * smoothstep(0.4, 0.9, cDry);
+    dryC *= 1.0 + 0.07 * dabL - 0.07 * dabD + 0.05 * nFine;
+    dryC = mix(dryC, dryC * vec3(1.06, 1.03, 0.96), dabS * 0.5);
+    float dryW = smoothstep(0.15, 0.7, cDry + 0.2 * nSm) * (1.0 - plaza);
+    col = mix(col, dryC, dryW * (1.0 - 0.6 * rockW));
+    // wet: dark olive bog with brown mud and still puddles
+    vec3 bog = mix(srgb(vec3(0.27, 0.33, 0.17)), srgb(vec3(0.36, 0.29, 0.19)), smoothstep(-0.3, 0.6, nSm + 0.4 * nPatch));
+    bog *= 1.0 + 0.1 * dabL - 0.12 * dabD + 0.06 * nFine;
+    float puddle = smoothstep(0.25, 0.45, nMid * 0.7 + nSm * 0.5 + cavN * 0.6) * smoothstep(0.5, 0.9, cWet);
+    bog = mix(bog, srgb(vec3(0.13, 0.17, 0.15)), puddle);
+    wetW = smoothstep(0.15, 0.7, cWet + 0.2 * nSm) * (1.0 - plaza);
+    col = mix(col, bog, wetW * (1.0 - rockW));
+    wetW *= 0.4 + 0.6 * puddle;
+    // snow: blue-white, bare on the steepest rock, drifts settle in hollows
+    vec3 snowC = mix(srgb(vec3(0.93, 0.95, 0.99)), srgb(vec3(0.80, 0.86, 0.95)), smoothstep(-0.2, 0.8, nSm * 0.6 + ridge * 0.5));
+    snowC *= 1.0 + 0.04 * dabL - 0.05 * dabD;
+    snowW = smoothstep(0.2, 0.65, cSnow + 0.18 * nSm + 0.15 * cavN) * (1.0 - smoothstep(0.38, 0.62, slope));
+    col = mix(col, snowC, snowW);
+  }
 `;
 
 const TERRAIN_NORMAL = /* glsl */ `
@@ -239,6 +272,8 @@ export default function createTerrain(ctx: Ctx): TerrainSystem {
   const pos = new Float32Array(vcount * 3);
   const nrm = new Float32Array(vcount * 3);
   const biome = new Uint8Array(vcount * 4);
+  const covers = planet.hasCovers;
+  const cover = covers ? new Uint8Array(vcount * 4) : null;
   const extra = new Float32Array(vcount * 2);
   const vh = new Float32Array(vcount);
   const P = GRID_PAD;
@@ -291,6 +326,11 @@ export default function createTerrain(ctx: Ctx): TerrainSystem {
           biome[v * 4 + 1] = Math.round(bi.forest * 255);
           biome[v * 4 + 2] = Math.round(bi.village * 255);
           biome[v * 4 + 3] = Math.round(bi.rock * 255);
+          if (cover) {
+            cover[v * 4] = Math.round(bi.snow * 255);
+            cover[v * 4 + 1] = Math.round(bi.dry * 255);
+            cover[v * 4 + 2] = Math.round(bi.wet * 255);
+          }
         } else {
           // seabed: only rock matters (cape foot), and it is height-driven in the shader anyway
           biome[v * 4 + 3] = 0;
@@ -333,6 +373,7 @@ export default function createTerrain(ctx: Ctx): TerrainSystem {
   geo.setAttribute('normal', new THREE.BufferAttribute(nrm, 3));
   geo.setAttribute('aBiome', new THREE.BufferAttribute(biome, 4, true));
   geo.setAttribute('aExtra', new THREE.BufferAttribute(extra, 2));
+  if (cover) geo.setAttribute('aCover', new THREE.BufferAttribute(cover, 4, true));
   geo.setIndex(new THREE.BufferAttribute(idx, 1));
   geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(), R + Math.max(12, grid.maxHeight + 2));
 
@@ -348,13 +389,14 @@ export default function createTerrain(ctx: Ctx): TerrainSystem {
 
   const mat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1, metalness: 0 });
   applyPlanetLighting(mat, {
-    key: `tp-terrain-v1:${R}:${paths.length}:${planet.village ? 1 : 0}`,
+    key: `tp-terrain-v1:${R}:${paths.length}:${planet.village ? 1 : 0}${covers ? ':covers' : ''}`,
     uniforms,
     patch: (shader) => {
       shader.vertexShader = shader.vertexShader
         .replace(
           '#include <common>',
           `#include <common>
+${covers ? 'attribute vec4 aCover;\nvarying vec3 vCover;' : ''}
 attribute vec4 aBiome;
 attribute vec2 aExtra;
 varying vec4 vBiome;
@@ -364,14 +406,18 @@ varying vec3 vWN;`,
         .replace(
           '#include <begin_vertex>',
           `#include <begin_vertex>
+${covers ? 'vCover = aCover.xyz;' : ''}
 vBiome = aBiome;
 vExtra = aExtra;
 vWN = normalize(mat3(modelMatrix) * normal);`,
         );
       shader.fragmentShader = shader.fragmentShader
-        .replace('void main() {', `${terrainFragFuncs(R, paths.length)}\nvoid main() {`)
-        .replace('#include <color_fragment>', terrainColor(!!planet.village))
-        .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.42, tpWet);`)
+        .replace('void main() {', `${terrainFragFuncs(R, paths.length, covers)}\nvoid main() {`)
+        .replace('#include <color_fragment>', terrainColor(!!planet.village, covers))
+        .replace(
+          '#include <roughnessmap_fragment>',
+          `#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.42, tpWet);${covers ? '\nroughnessFactor = mix(roughnessFactor, 0.3, wetW);\nroughnessFactor = mix(roughnessFactor, 0.75, snowW);' : ''}`,
+        )
         .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\n${TERRAIN_NORMAL}`)
         .replace('#include <aomap_fragment>', TERRAIN_CAUSTICS);
     },
