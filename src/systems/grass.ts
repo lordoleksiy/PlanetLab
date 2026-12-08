@@ -27,6 +27,8 @@ const HERO_TUFTS = 140_000;
 const CARPET_TUFTS = 260_000;
 const HERO_BLADES = 4;
 const CARPET_BLADES = 10;
+/** Upper bound on tufts per m2 (the default planet places ~34.5). */
+const MAX_DENSITY = 40;
 /** Cube-sphere grid resolution per face for the biome samples (~1 m cells). */
 const GRID = 100;
 /** Flowers fade between these camera distances. */
@@ -367,7 +369,10 @@ function place(planet: Planet) {
       }
   const total = HERO_TUFTS + CARPET_TUFTS;
   const heroFrac = HERO_TUFTS / total;
-  const density = (total / weighted) * 1.18; // compensates the clump / path / sea rejections
+  // Tufts per m2. The tuft budget is spread over the grassy area (x1.18 compensates the clump / path / sea
+  // rejections), but never denser than MAX_DENSITY: a planet with little grass (snowed over, desert) gets
+  // a few patches of normal grass, not 400k tufts crammed into them (or an endless loop when the area ~ 0).
+  const density = Math.min((total / Math.max(weighted, 1e-9)) * 1.18, MAX_DENSITY);
 
   const hero: Tufts = { pos: new Float32Array(HERO_TUFTS * 4 * 1.3), bio: new Float32Array(HERO_TUFTS * 4 * 1.3), count: 0 };
   const carpet: Tufts = { pos: new Float32Array(CARPET_TUFTS * 4 * 1.3), bio: new Float32Array(CARPET_TUFTS * 4 * 1.3), count: 0 };
@@ -447,7 +452,7 @@ function place(planet: Planet) {
           }
         }
       }
-  return { hero, carpet, flowers };
+  return { hero, carpet, flowers, density };
 }
 function tangentFrameFast(d: THREE.Vector3, e: THREE.Vector3, n: THREE.Vector3, up: THREE.Vector3, ax: THREE.Vector3) {
   e.crossVectors(Math.abs(d.y) > 0.999 ? ax : up, d).normalize();
@@ -620,7 +625,7 @@ export default function createGrass(ctx: Ctx): System {
     ctx.scene.add(objects[0]);
   }
   const t1 = performance.now();
-  const { hero, carpet, flowers } = place(planet);
+  const { hero, carpet, flowers, density } = place(planet);
   const t2 = performance.now();
 
   const add = (mesh: THREE.Mesh, name: string) => {
@@ -643,7 +648,7 @@ export default function createGrass(ctx: Ctx): System {
   add(new THREE.Mesh(flowerGeometry(flowers, R), makeFlowerMaterial()), 'flowers');
 
   floraStat('grass', {
-    heroTufts: hero.count, carpetTufts: carpet.count, flowers: flowers.count,
+    heroTufts: hero.count, carpetTufts: carpet.count, flowers: flowers.count, density: +density.toFixed(2),
     blades: hero.count * HERO_BLADES + carpet.count * CARPET_BLADES,
     groundMs: Math.round(t1 - t0), placeMs: Math.round(t2 - t1),
     chunks: heroChunks.length + carpetChunks.length,
