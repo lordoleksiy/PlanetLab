@@ -10,10 +10,10 @@
 // colour and LOD all happen in the vertex shader of a patched MeshLambertMaterial (planet lighting,
 // receives the sun's shadow map). Grass and flowers never cast shadows.
 import * as THREE from 'three';
-import type { Ctx, System } from '../core/context';
+import { disposeObjects, type Ctx, type System } from '../core/context';
 import { applyPlanetLighting } from '../core/lighting';
-import { simplex3, rng } from '../core/noise';
-import { biomeAt, heightAtXYZ, LANDMARKS, R } from '../core/terrain';
+import { rng } from '../core/noise';
+import type { Planet } from '../core/planet';
 import { NOISE_GLSL } from '../terrain/glsl';
 import { floraStat, onlyHas, SRGB_GLSL, wantsDebugGround } from '../flora/common';
 import { makeDebugGround } from '../flora/debugGround';
@@ -87,7 +87,7 @@ varying vec3 vFlCol;
 varying float vTrans;
 ${NOISE_GLSL}
 ${WIND_GLSL}
-// The terrain's ground colour on grass land (mirrors TERRAIN_COLOR in src/systems/terrain.ts, minus
+// The terrain's ground colour on grass land (mirrors terrainColor() in src/systems/terrain.ts, minus
 // the sub-metre dabs), so blade roots match the ground they grow from. Linear colour.
 vec3 grGround(vec3 P, vec4 bio) {
   float nBig = snoise(P * 0.022 + 3.1);
@@ -310,7 +310,10 @@ const ss = (a: number, b: number, x: number) => {
 
 interface Tufts { pos: Float32Array; bio: Float32Array; count: number }
 
-function place() {
+function place(planet: Planet) {
+  const R = planet.radius;
+  const { simplex3 } = planet.noise;
+  const heightAtXYZ = (x: number, y: number, z: number) => planet.heightAtXYZ(x, y, z);
   const N = GRID + 1;
   const dirs = new Float32Array(6 * N * N * 3);
   const grass = new Float32Array(6 * N * N);
@@ -331,7 +334,7 @@ function place() {
         const k = (f * N + j) * N + i;
         cubeDir(f, (i / GRID) * 2 - 1, (j / GRID) * 2 - 1, d);
         dirs[k * 3] = d.x; dirs[k * 3 + 1] = d.y; dirs[k * 3 + 2] = d.z;
-        const b = biomeAt(d);
+        const b = planet.biomeAt(d);
         grass[k] = b.grass;
         village[k] = b.village;
         forest[k] = b.forest;
@@ -377,7 +380,7 @@ function place() {
   };
   const flowers = new Grow(24000);
   const rand = rng(7001);
-  const hills = LANDMARKS.hills;
+  const hills = planet.hills;
   const p00 = new THREE.Vector3(), p10 = new THREE.Vector3(), p01 = new THREE.Vector3(), p11 = new THREE.Vector3();
   const lerp4 = (arr: Float32Array, k00: number, k10: number, k01: number, k11: number, w00: number, w10: number, w01: number, w11: number) =>
     arr[k00] * w00 + arr[k10] * w10 + arr[k01] * w01 + arr[k11] * w11;
@@ -404,7 +407,7 @@ function place() {
           if (rand() > acceptW(w, vil) * clump) continue;
           const h = heightAtXYZ(d.x, d.y, d.z);
           if (h < 0.85) continue;
-          const pth = pathAt(d, 0.45);
+          const pth = pathAt(planet, d, 0.45);
           if (pth > 0.02 && rand() < pth * 1.25) continue;
           const fo = lerp4(forest, k00, k10, k01, k11, w00, w10, w01, w11);
           const sa = lerp4(sand, k00, k10, k01, k11, w00, w10, w01, w11);
@@ -414,7 +417,7 @@ function place() {
           const fring = ss(0.08, 0.35, vil) * ss(0.95, 0.55, vil);
           const fmask = Math.max(fpatch * ss(0.3, 0.6, w), fring * 0.7);
           const tall = 0.5 + 0.5 * simplex3(d.x * 4.2 - 7, d.y * 4.2 + 2, d.z * 4.2 + 5);
-          const hillBoost = ss(0.75, 0.15, Math.acos(Math.min(1, d.dot(hills))));
+          const hillBoost = hills ? ss(0.75 * hills.k, 0.15 * hills.k, Math.acos(Math.min(1, d.dot(hills.dir)))) : 0;
           const edgeH = 0.3 + 0.7 * ss(0.03, 0.6, w); // short toward sand / rock / forest
           const rootR = R + h - 0.05;
           const x = d.x * rootR, y = d.y * rootR, z = d.z * rootR;
@@ -566,7 +569,7 @@ function chunkLayer(t: Tufts, blades: BladeSet, mat: THREE.Material, name: strin
 
 const _cd = new THREE.Vector3();
 /** Hide chunks that are entirely past `far` or entirely below the planet's horizon. */
-function cullChunks(chunks: Chunk[], cam: THREE.Vector3, far: number) {
+function cullChunks(chunks: Chunk[], cam: THREE.Vector3, far: number, R: number) {
   const D = cam.length();
   // horizon half-angle from the camera, widened for hills (up to ~12 high) peeking over it
   const hor = Math.acos(Math.min(1, R / Math.max(D, R))) + Math.acos(R / (R + 12));
@@ -577,7 +580,7 @@ function cullChunks(chunks: Chunk[], cam: THREE.Vector3, far: number) {
     ch.mesh.visible = cam.distanceTo(ch.c) - ch.r < far + 8 && ang < hor + 0.12;
   }
 }
-function flowerGeometry(p: { pos: Float32Array; data: Float32Array; count: number }): THREE.InstancedBufferGeometry {
+function flowerGeometry(p: { pos: Float32Array; data: Float32Array; count: number }, R: number): THREE.InstancedBufferGeometry {
   const g = new THREE.InstancedBufferGeometry();
   const pos: number[] = [-0.5, 0, 0, 0.5, 0, 0, 0, 1, 0]; // stem
   const part: number[] = [0, 0, 0];
@@ -608,10 +611,16 @@ function flowerGeometry(p: { pos: Float32Array; data: Float32Array; count: numbe
 }
 
 export default function createGrass(ctx: Ctx): System {
+  const planet = ctx.planet;
+  const R = planet.radius;
+  const objects: THREE.Object3D[] = [];
   const t0 = performance.now();
-  if (wantsDebugGround(ctx.mode) && onlyHas('grass')) ctx.scene.add(makeDebugGround());
+  if (wantsDebugGround(ctx.mode) && onlyHas('grass')) {
+    objects.push(makeDebugGround(planet));
+    ctx.scene.add(objects[0]);
+  }
   const t1 = performance.now();
-  const { hero, carpet, flowers } = place();
+  const { hero, carpet, flowers } = place(planet);
   const t2 = performance.now();
 
   const add = (mesh: THREE.Mesh, name: string) => {
@@ -620,6 +629,7 @@ export default function createGrass(ctx: Ctx): System {
     mesh.receiveShadow = true;
     mesh.castShadow = false;
     ctx.scene.add(mesh);
+    objects.push(mesh);
   };
   const HERO_FAR = 125, CARPET_FAR = 36;
   const heroChunks = chunkLayer(hero, bladeSet(HERO_BLADES, 3, 0.17, 11),
@@ -630,7 +640,7 @@ export default function createGrass(ctx: Ctx): System {
     add(ch.mesh, ch.mesh.name);
     ch.mesh.frustumCulled = true;
   }
-  add(new THREE.Mesh(flowerGeometry(flowers), makeFlowerMaterial()), 'flowers');
+  add(new THREE.Mesh(flowerGeometry(flowers, R), makeFlowerMaterial()), 'flowers');
 
   floraStat('grass', {
     heroTufts: hero.count, carpetTufts: carpet.count, flowers: flowers.count,
@@ -640,8 +650,11 @@ export default function createGrass(ctx: Ctx): System {
   });
   return {
     update(c) {
-      cullChunks(heroChunks, c.camera.position, HERO_FAR);
-      cullChunks(carpetChunks, c.camera.position, CARPET_FAR);
+      cullChunks(heroChunks, c.camera.position, HERO_FAR, R);
+      cullChunks(carpetChunks, c.camera.position, CARPET_FAR, R);
+    },
+    dispose() {
+      disposeObjects(...objects);
     },
   };
 }

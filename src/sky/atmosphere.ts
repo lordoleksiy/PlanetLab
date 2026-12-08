@@ -5,11 +5,11 @@
 //   - aerial perspective (post.ts)      : rays that hit geometry, integrated to the depth buffer
 // Because it is the same integral everywhere, there is no seam between sky, limb and planet at any
 // altitude, from eye level to deep space.
+// The radius comes from the planet: call setAtmosphereRadius() before rendering and whenever it changes.
 import * as THREE from 'three';
-import { R } from '../core/terrain';
 
-/** Top of the atmosphere (world units from the planet centre). Density is ~0 above R+40. */
-export const ATM_TOP = R + 58;
+/** Height of the top of the atmosphere above sea level (world units). Density is ~0 above 40. */
+export const ATM_THICKNESS = 58;
 /** Rayleigh: a dense low layer (scale height ATM_HR) plus a thin extended tail (ATM_HR2, weight ATM_W2),
  *  so the sky darkens gradually between ~15 and ~60 units up while the limb seen from space stays thin. */
 export const ATM_HR = 6.0;
@@ -28,8 +28,9 @@ function chapman(X: number, h: number, coschi: number): number {
   const c0 = Math.sqrt(x0);
   return 2 * c0 * Math.exp(Math.min(X - x0, 30)) - (c / (1 - c * coschi)) * Math.exp(-h);
 }
-/** Sun transmittance x planet sun tint, indexed by (muS, sqrt(altitude fraction)). Built once on the CPU. */
-function buildSunLUT(betaR: THREE.Vector3, betaM: number): THREE.DataTexture {
+/** Sun transmittance x planet sun tint, indexed by (muS, sqrt(altitude fraction)), for sea-level radius R. Built on the CPU. */
+function buildSunLUT(R: number, betaR: THREE.Vector3, betaM: number): THREE.DataTexture {
+  const ATM_TOP = R + ATM_THICKNESS;
   const data = new Uint16Array(LUT_W * LUT_H * 4);
   const tint = new THREE.Color();
   for (let j = 0; j < LUT_H; j++) {
@@ -68,8 +69,12 @@ export const atmosUniforms = {
   uAtmBetaR: { value: BETA_R },
   /** Mie (haze) scattering per unit at sea level. */
   uAtmBetaM: { value: BETA_M },
-  /** Sun transmittance LUT (built from BETA_R/BETA_M at load; they are constants). */
+  /** Sun transmittance LUT (built by setAtmosphereRadius from BETA_R/BETA_M, which are constants). */
   uAtmSunLUT: { value: null as THREE.DataTexture | null },
+  /** Sea-level radius of the planet (ground of the atmosphere). */
+  uAtmRG: { value: 60 },
+  /** Radius of the top of the atmosphere. */
+  uAtmRT: { value: 60 + ATM_THICKNESS },
   /** Sun radiance used for the sky integral. */
   uAtmSunI: { value: 10.0 },
   /** Night airglow / starlight scattered by the air (keeps the night sky deep navy, not black). */
@@ -92,9 +97,11 @@ uniform float uAtmSunI;
 uniform vec3 uAtmNight;
 uniform vec3 uMoonDir;
 uniform sampler2D uAtmSunLUT;
+uniform float uAtmRG;
+uniform float uAtmRT;
 
-#define ATM_RG ${R.toFixed(1)}
-#define ATM_RT ${ATM_TOP.toFixed(1)}
+#define ATM_RG uAtmRG
+#define ATM_RT uAtmRT
 #define ATM_HR ${ATM_HR.toFixed(2)}
 #define ATM_HR2 ${ATM_HR2.toFixed(2)}
 #define ATM_W2 ${ATM_W2.toFixed(3)}
@@ -270,4 +277,11 @@ export function updateMoonDir(sunDir: THREE.Vector3): void {
   atmosUniforms.uMoonDir.value.copy(sunDir).negate().applyAxisAngle(MOON_AXIS, 0.42).normalize();
 }
 
-atmosUniforms.uAtmSunLUT.value = buildSunLUT(BETA_R, BETA_M);
+/** Fit the atmosphere to a planet of sea-level radius R (rebuilds the sun LUT). */
+export function setAtmosphereRadius(R: number): void {
+  if (atmosUniforms.uAtmRG.value === R && atmosUniforms.uAtmSunLUT.value) return;
+  atmosUniforms.uAtmSunLUT.value?.dispose();
+  atmosUniforms.uAtmSunLUT.value = buildSunLUT(R, BETA_R, BETA_M);
+  atmosUniforms.uAtmRG.value = R;
+  atmosUniforms.uAtmRT.value = R + ATM_THICKNESS;
+}

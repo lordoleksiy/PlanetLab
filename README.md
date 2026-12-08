@@ -73,6 +73,13 @@ node tools/capture.mjs --stills 6                          # the fly-in to recor
 Both need a hardware GPU. They print the WebGL renderer on every run and stop on a software
 rasteriser or any shader error. `capture` also needs an ffmpeg build with NVENC on the `PATH`.
 
+The planet itself is data: a `PlanetSpec` (`src/core/planetSpec.ts`) gives the seed, radius,
+continents and where the village, windmill, lighthouse, forest and hills go. `DEFAULT_SPEC` is the
+hand-made planet. In the browser console, `__tp.setPlanet({ ...__tp.defaultSpec(), seed: 42,
+continents: { kind: 'random', count: 8, minRadius: 0.15, maxRadius: 0.5 } })` swaps the planet and
+rebuilds the world. `node tools/planet-check.mjs --gpu` checks that the default planet is unchanged
+and that rebuilding frees all GPU memory.
+
 ![The village square at dusk, windows lit, the lighthouse behind](media/village-dusk.jpg)
 
 ## How it was built

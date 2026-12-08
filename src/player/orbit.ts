@@ -3,7 +3,9 @@ import * as THREE from 'three';
 
 const AXIS = new THREE.Vector3(0.22, 1, -0.12).normalize();
 const START = new THREE.Vector3(-0.35, 0.28, 1).normalize(); // starts over the village side
+/** Orbit distance and title-card offset for a planet of radius 60; scaled with the planet's radius. */
 const RADIUS = 196;
+const OFFSET = 62;
 
 export interface Pose {
   pos: THREE.Vector3;
@@ -19,15 +21,16 @@ const _r = new THREE.Vector3();
  * Slow orbit. `shift` (-1..1) slides the planet sideways in frame so the title card has room:
  * positive moves the planet to the right of the screen.
  */
-export function orbitPose(t: number, shift: number, out: Pose, shiftY = 0): Pose {
+export function orbitPose(t: number, shift: number, out: Pose, shiftY = 0, planetRadius = 60): Pose {
+  const k = planetRadius / 60;
   const a = t * 0.045;
   out.pos.copy(START).applyAxisAngle(AXIS, a);
   // gentle bob in latitude
-  out.pos.addScaledVector(AXIS, 0.12 * Math.sin(t * 0.031)).normalize().multiplyScalar(RADIUS);
+  out.pos.addScaledVector(AXIS, 0.12 * Math.sin(t * 0.031)).normalize().multiplyScalar(RADIUS * k);
   out.up.copy(AXIS);
   // camera looks at -pos; right = forward x up = (-pos) x up
   _r.crossVectors(out.pos, out.up).multiplyScalar(-1 / out.pos.length()).normalize();
-  out.target.set(0, 0, 0).addScaledVector(_r, -shift * 62).addScaledVector(out.up, -shiftY * 62);
+  out.target.set(0, 0, 0).addScaledVector(_r, -shift * OFFSET * k).addScaledVector(out.up, -shiftY * OFFSET * k);
   out.fov = 50;
   return out;
 }

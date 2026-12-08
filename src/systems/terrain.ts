@@ -1,11 +1,11 @@
 // The planet's ground: one cube-sphere mesh (~0.5 unit vertex spacing on land) built from heightAt(),
 // with per-vertex biome weights and a hand-painted look done in a MeshStandardMaterial patch.
 import * as THREE from 'three';
-import type { Ctx, System } from '../core/context';
+import { disposeObjects, type Ctx, type System } from '../core/context';
 import { applyPlanetLighting } from '../core/lighting';
-import { biomeAt, LANDMARKS, R } from '../core/terrain';
-import { FACES, getPlanetGrid, gidx, GRID_N, GRID_PAD, GRID_W } from '../terrain/grid';
+import { GRID_PAD } from '../terrain/grid';
 import { NOISE_GLSL } from '../terrain/glsl';
+import { planetPaths } from '../flora/paths';
 
 export const order = -10;
 
@@ -13,8 +13,8 @@ export const order = -10;
 const CASTER_MIN_H = -1.2;
 /** Layer seen only by the sun's shadow camera. */
 export const SHADOW_LAYER = 1;
-/** Grid steps used for the cavity (hollow / ridge) estimate. 5 steps ~ 2.5 units. */
-const CAV_STEP = 5;
+/** Distance (world units) of the neighbours used for the cavity (hollow / ridge) estimate. */
+const CAV_DIST = 2.5;
 
 export interface TerrainSystem extends System {
   mesh: THREE.Mesh;
@@ -22,51 +22,23 @@ export interface TerrainSystem extends System {
   buildMs: number;
 }
 
-// --- dirt paths radiating from the village (colour only) -----------------------------------
-function slerpDir(a: THREE.Vector3, b: THREE.Vector3, units: number): THREE.Vector3 {
-  const ang = a.angleTo(b);
-  const axis = new THREE.Vector3().crossVectors(a, b).normalize();
-  return a.clone().applyAxisAngle(axis, Math.min(units / R, ang));
-}
-function makePaths() {
-  const v = LANDMARKS.village;
-  const targets = [
-    // ends a little short of the lighthouse rock table / windmill top / just past the spawn point
-    { to: LANDMARKS.lighthouse, endShort: 2.0 },
-    { to: LANDMARKS.windmill, endShort: 1.2 },
-    { to: LANDMARKS.spawn, endShort: -6 },
-  ];
-  const A: THREE.Vector3[] = [];
-  const N: THREE.Vector3[] = [];
-  const L: number[] = [];
-  for (const t of targets) {
-    const a = slerpDir(v, t.to, 4.5);
-    const full = v.angleTo(t.to) * R;
-    const axis = new THREE.Vector3().crossVectors(v, t.to).normalize();
-    const b = v.clone().applyAxisAngle(axis, (full - t.endShort) / R);
-    A.push(a);
-    N.push(axis.clone());
-    L.push(a.angleTo(b));
-  }
-  return { A, N, L };
-}
-
-const TERRAIN_FRAG_FUNCS = /* glsl */ `
+/** Fragment helpers for a planet of radius R with `paths` dirt paths (src/flora/paths.ts). */
+const terrainFragFuncs = (R: number, paths: number) => /* glsl */ `
 ${NOISE_GLSL}
 varying vec4 vBiome;   // sand, forest, village, rock
 varying vec2 vExtra;   // height, cavity
 varying vec3 vWN;      // world normal (geometric, smooth)
-uniform vec3 uPathA[3];
-uniform vec3 uPathN[3];
-uniform float uPathL[3];
+${paths ? `uniform vec3 uPathA[${paths}];
+uniform vec3 uPathN[${paths}];
+uniform float uPathL[${paths}];` : ''}
 uniform vec3 uVillage;
-uniform vec3 uLighthouse;
 const float PR = ${R.toFixed(1)};
 
 // 0..1 dirt path coverage at unit direction d
 float tpPaths(vec3 d) {
   float m = 0.0;
-  for (int i = 0; i < 3; i++) {
+#if ${paths ? 1 : 0}
+  for (int i = 0; i < ${Math.max(paths, 1)}; i++) {
     vec3 a = uPathA[i];
     vec3 n = uPathN[i];
     float L = uPathL[i];
@@ -82,11 +54,13 @@ float tpPaths(vec3 d) {
     e *= smoothstep(-0.03, 0.04, t) * smoothstep(1.03, 0.96, t);
     m = max(m, e);
   }
+#endif
   return m;
 }
 `;
 
-const TERRAIN_COLOR = /* glsl */ `
+/** Colour, with the village square and paths only when the planet has a village. */
+const terrainColor = (hasVillage: boolean) => /* glsl */ `
   vec3 P = vPlanetPos;
   vec3 up = normalize(P);
   float hgt = vExtra.x;
@@ -150,7 +124,7 @@ const TERRAIN_COLOR = /* glsl */ `
   vec3 worn = srgb(vec3(0.62, 0.67, 0.35)) * (1.0 + 0.08 * dabL - 0.08 * dabD);
   vec3 earth = srgb(vec3(0.64, 0.51, 0.36));
   vec3 earthDk = srgb(vec3(0.51, 0.40, 0.28));
-  float distV = acos(clamp(dot(up, uVillage), -1.0, 1.0)) * PR;
+  float distV = ${hasVillage ? 'acos(clamp(dot(up, uVillage), -1.0, 1.0)) * PR' : '1e4'};
   // bare earth: worn round the square and in scattered patches, more of it toward the centre
   float earthMask = village > 0.004 ? smoothstep(0.15, 0.5, snoise(P * 0.12 + 4.0) * 0.5 + nSm * 0.18 + nPatch * 0.1 + smoothstep(12.0, 5.5, distV) * 0.5) : 0.0;
   vec3 earthC = mix(earth, earthDk, smoothstep(-0.3, 0.9, nFine + 0.6 * nSm + 0.4 * nPatch));
@@ -254,7 +228,11 @@ const TERRAIN_CAUSTICS = /* glsl */ `
 
 export default function createTerrain(ctx: Ctx): TerrainSystem {
   const t0 = performance.now();
-  const { dirs, heights } = getPlanetGrid();
+  const planet = ctx.planet;
+  const R = planet.radius;
+  const grid = planet.grid;
+  const { dirs, heights, gidx } = grid;
+  const GRID_N = grid.n;
   const tGrid = performance.now() - t0;
   const V = GRID_N + 1;
   const vcount = 6 * V * V;
@@ -265,6 +243,8 @@ export default function createTerrain(ctx: Ctx): TerrainSystem {
   const vh = new Float32Array(vcount);
   const P = GRID_PAD;
   const tmp = new THREE.Vector3();
+  // grid steps for the cavity estimate (5 at the default 0.49 unit spacing)
+  const CAV_STEP = Math.max(1, Math.min(GRID_PAD, Math.round(CAV_DIST / ((R * Math.PI) / 2 / GRID_N))));
 
   const px = (g: number, out: number[]) => {
     const r = R + heights[g];
@@ -306,7 +286,7 @@ export default function createTerrain(ctx: Ctx): TerrainSystem {
         extra[v * 2 + 1] = hm - h;
         if (h > -1.5) {
           tmp.set(dirs[g * 3], dirs[g * 3 + 1], dirs[g * 3 + 2]);
-          const bi = biomeAt(tmp);
+          const bi = planet.biomeAt(tmp);
           biome[v * 4] = Math.round(bi.sand * 255);
           biome[v * 4 + 1] = Math.round(bi.forest * 255);
           biome[v * 4 + 2] = Math.round(bi.village * 255);
@@ -354,20 +334,21 @@ export default function createTerrain(ctx: Ctx): TerrainSystem {
   geo.setAttribute('aBiome', new THREE.BufferAttribute(biome, 4, true));
   geo.setAttribute('aExtra', new THREE.BufferAttribute(extra, 2));
   geo.setIndex(new THREE.BufferAttribute(idx, 1));
-  geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(), R + 12);
+  geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(), R + Math.max(12, grid.maxHeight + 2));
 
-  const paths = makePaths();
-  const uniforms = {
-    uPathA: { value: paths.A },
-    uPathN: { value: paths.N },
-    uPathL: { value: paths.L },
-    uVillage: { value: LANDMARKS.village.clone() },
-    uLighthouse: { value: LANDMARKS.lighthouse.clone() },
+  const paths = planetPaths(planet);
+  const uniforms: Record<string, THREE.IUniform> = {
+    uVillage: { value: planet.village?.dir.clone() ?? new THREE.Vector3() },
   };
+  if (paths.length) {
+    uniforms.uPathA = { value: paths.map((p) => p.a) };
+    uniforms.uPathN = { value: paths.map((p) => p.n.clone()) };
+    uniforms.uPathL = { value: paths.map((p) => p.L) };
+  }
 
   const mat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1, metalness: 0 });
   applyPlanetLighting(mat, {
-    key: 'tp-terrain-v1',
+    key: `tp-terrain-v1:${R}:${paths.length}:${planet.village ? 1 : 0}`,
     uniforms,
     patch: (shader) => {
       shader.vertexShader = shader.vertexShader
@@ -388,8 +369,8 @@ vExtra = aExtra;
 vWN = normalize(mat3(modelMatrix) * normal);`,
         );
       shader.fragmentShader = shader.fragmentShader
-        .replace('void main() {', `${TERRAIN_FRAG_FUNCS}\nvoid main() {`)
-        .replace('#include <color_fragment>', TERRAIN_COLOR)
+        .replace('void main() {', `${terrainFragFuncs(R, paths.length)}\nvoid main() {`)
+        .replace('#include <color_fragment>', terrainColor(!!planet.village))
         .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.42, tpWet);`)
         .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\n${TERRAIN_NORMAL}`)
         .replace('#include <aomap_fragment>', TERRAIN_CAUSTICS);
@@ -425,5 +406,11 @@ vWN = normalize(mat3(modelMatrix) * normal);`,
   if (new URLSearchParams(location.search).has('debug')) {
     console.log(`[terrain] grid ${tGrid.toFixed(0)} ms, total ${buildMs.toFixed(0)} ms, ${ni / 3} tris, caster ${nc / 3}`);
   }
-  return { mesh, buildMs };
+  return {
+    mesh,
+    buildMs,
+    dispose() {
+      disposeObjects(mesh, caster);
+    },
+  };
 }

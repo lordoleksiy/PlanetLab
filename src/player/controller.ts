@@ -7,13 +7,11 @@
 //
 // This is the one place in the game that accumulates state with dt (allowed by the brief).
 import * as THREE from 'three';
-import { heightAtXYZ, LANDMARKS, R, tangentFrame } from '../core/terrain';
+import { tangentFrame, type Planet } from '../core/planet';
 
 export const EYE = 1.7;
 /** Eye stays at least this far above sea level while swimming. */
 const SWIM_EYE = 0.45;
-/** Feet radius of a swimmer floating on the surface. */
-const SWIM_FEET = R + SWIM_EYE - EYE;
 const GRAVITY = 18;
 const JUMP_V = 6.4; // ~1.15 m hop
 const WALK = 4.2;
@@ -21,7 +19,8 @@ const RUN = 7.6;
 const COYOTE = 0.13;
 const JUMP_BUFFER = 0.14;
 const PITCH_MAX = THREE.MathUtils.degToRad(85);
-const FLY_CEIL = R + 220;
+/** Highest you can fly, above sea level. */
+const FLY_CEIL = 220;
 const PLAYER_RADIUS = 0.38;
 
 export interface MoveInput {
@@ -90,15 +89,28 @@ export class Controller {
   private lastSurface: Surface = 'grass';
   colliders: Circle[] = [];
 
-  constructor() {
+  private planet: Planet;
+  /** Feet radius of a swimmer floating on the surface. */
+  private swimFeet = 0;
+
+  constructor(planet: Planet) {
+    this.planet = planet;
+    this.setPlanet(planet);
+  }
+
+  /** Move to another planet: respawn at its spawn point. */
+  setPlanet(planet: Planet) {
+    this.planet = planet;
+    this.swimFeet = planet.radius + SWIM_EYE - EYE;
     this.reset();
   }
 
   reset() {
-    const d = LANDMARKS.spawn.clone().normalize();
+    const d = this.planet.spawn.clone().normalize();
     this.pos.copy(d).multiplyScalar(this.floorRadius(d.x, d.y, d.z));
     this.up.copy(d);
-    const to = LANDMARKS.village.clone().sub(d);
+    // face the village, or north when there is none
+    const to = this.planet.village ? this.planet.village.dir.clone().sub(d) : tangentFrame(d).north.clone();
     this.fwd.copy(to).addScaledVector(d, -to.dot(d)).normalize();
     this.right.crossVectors(this.fwd, this.up).normalize();
     this.vel.set(0, 0, 0);
@@ -110,7 +122,7 @@ export class Controller {
 
   /** Radius the feet rest at: terrain, or the floating swimmer level over deep water. */
   floorRadius(x: number, y: number, z: number): number {
-    return Math.max(R + heightAtXYZ(x, y, z), SWIM_FEET);
+    return Math.max(this.planet.radius + this.planet.heightAtXYZ(x, y, z), this.swimFeet);
   }
 
   look(dx: number, dy: number) {
@@ -169,8 +181,8 @@ export class Controller {
     // Steep uphill: look 0.6 m ahead along the wish direction and slow down with the grade.
     if (wl > 0.01 && this.grounded && !this.swimming) {
       _d.copy(this.pos).addScaledVector(_wish, 0.6 / Math.max(wl, 1e-3)).normalize();
-      const r0 = R + heightAtXYZ(up.x, up.y, up.z);
-      const r1 = R + heightAtXYZ(_d.x, _d.y, _d.z);
+      const r0 = this.planet.radius + this.planet.heightAtXYZ(up.x, up.y, up.z);
+      const r1 = this.planet.radius + this.planet.heightAtXYZ(_d.x, _d.y, _d.z);
       const grade = (r1 - r0) / 0.6;
       if (grade > 0.3) speed *= THREE.MathUtils.clamp(1 - (grade - 0.3) / 0.9, 0.22, 1);
     }
@@ -214,10 +226,10 @@ export class Controller {
     _w.copy(_d).multiplyScalar(r);
     this.moveTo(_w, tv, vr);
 
-    const hT = heightAtXYZ(_d.x, _d.y, _d.z);
+    const hT = this.planet.heightAtXYZ(_d.x, _d.y, _d.z);
     this.wade = Math.max(0, -hT);
-    this.swimming = hT < SWIM_FEET - R + 0.001 && r <= floor + 0.01;
-    this.altitude = r - (R + Math.max(hT, 0));
+    this.swimming = hT < this.swimFeet - this.planet.radius + 0.001 && r <= floor + 0.01;
+    this.altitude = r - (this.planet.radius + Math.max(hT, 0));
 
     // Head bob + footsteps.
     const hs = this.vel.length() - Math.abs(this.vel.dot(this.up));
@@ -267,15 +279,16 @@ export class Controller {
     if (alt < 12) this.pushOut(_w);
     let r = _w.length();
     _d.copy(_w).multiplyScalar(1 / r);
-    const hT = heightAtXYZ(_d.x, _d.y, _d.z);
-    const minR = R + Math.max(hT, 0) + 0.5;
+    const hT = this.planet.heightAtXYZ(_d.x, _d.y, _d.z);
+    const minR = this.planet.radius + Math.max(hT, 0) + 0.5;
     let vr = this.vel.dot(up);
     if (r < minR) {
       r = minR;
       if (vr < 0) vr = 0;
     }
-    if (r > FLY_CEIL) {
-      r = FLY_CEIL;
+    const ceil = this.planet.radius + FLY_CEIL;
+    if (r > ceil) {
+      r = ceil;
       if (vr > 0) vr = 0;
     }
     const tv = _v.copy(this.vel).addScaledVector(up, -this.vel.dot(up));
@@ -285,7 +298,7 @@ export class Controller {
     this.grounded = false;
     this.swimming = false;
     this.wade = 0;
-    this.altitude = r - (R + Math.max(hT, 0));
+    this.altitude = r - (this.planet.radius + Math.max(hT, 0));
     this.speed = this.vel.length();
     this.bobAmp += (0 - this.bobAmp) * (1 - Math.exp(-8 * dt));
     this.fovTarget = 70 + Math.min(14, this.speed / 14) + (input.run && wl > 0.01 ? 4 : 0);
@@ -353,7 +366,7 @@ export class Controller {
       .addScaledVector(this.right, a * 0.022 * Math.sin(this.bobPhase));
     // Never let the eye dip under the waterline beyond the swimming limit.
     const er = this.eye.length();
-    if (er < R + SWIM_EYE - 0.1 && !this.flying && this.swimming) this.eye.multiplyScalar((R + SWIM_EYE - 0.1) / er);
+    if (er < this.planet.radius + SWIM_EYE - 0.1 && !this.flying && this.swimming) this.eye.multiplyScalar((this.planet.radius + SWIM_EYE - 0.1) / er);
 
     // Camera basis: x = right, y = up, z = -fwd; then pitch about local x.
     _v.copy(this.fwd).negate();

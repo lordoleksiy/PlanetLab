@@ -8,7 +8,6 @@
 import * as THREE from 'three';
 import type { Ctx, System } from '../core/context';
 import { nightAt, sunHeightAt } from '../core/lighting';
-import { biomeAt, heightAtXYZ } from '../core/terrain';
 import { Controller, type MoveInput } from '../player/controller';
 import { ColliderSet } from '../player/colliders';
 import { Input } from '../player/input';
@@ -17,6 +16,8 @@ import { Hud } from '../ui/hud';
 import { Ambience } from '../audio/ambience';
 
 export const order = -10;
+/** Survives setPlanet: the player follows ctx.planet and respawns when it changes. */
+export const persistent = true;
 
 const BLEND_TIME = 2.2;
 /** Title framing: planet slides right on wide screens, up on narrow ones (room for the title card). */
@@ -52,14 +53,15 @@ export interface PlayerDebug {
 }
 
 export default function createPlayer(ctx: Ctx): PlayerSystem {
-  const ctl = new Controller();
+  let planet = ctx.planet;
+  const ctl = new Controller(planet);
   const sys: PlayerSystem = { position: ctl.pos, flying: false, altitude: 0 };
   if (ctx.mode !== 'play') return sys; // inert in shot / cinematic: no DOM, no listeners, no audio, no camera
 
   const params = new URLSearchParams(location.search);
   const autoplay = params.has('autoplay');
   const cam = ctx.camera;
-  const colliders = new ColliderSet(import.meta.glob(['./village.ts', './forest.ts']));
+  const colliders = new ColliderSet();
   ctl.colliders = colliders.near;
 
   type Screen = 'title' | 'blend' | 'play' | 'pause';
@@ -140,7 +142,7 @@ export default function createPlayer(ctx: Ctx): PlayerSystem {
   function start() {
     if (screen === 'title') {
       orbitFrom.pos.copy(cam.position); // the title camera exactly as it was on screen
-      orbitPose(ctx.time, wide ? SHIFT : 0, orbitFrom, wide ? 0 : SHIFT_Y);
+      orbitPose(ctx.time, wide ? SHIFT : 0, orbitFrom, wide ? 0 : SHIFT_Y, planet.radius);
       orbitFrom.pos.setLength(cam.position.length());
       blendT = 0;
       setScreen('blend');
@@ -164,7 +166,7 @@ export default function createPlayer(ctx: Ctx): PlayerSystem {
     const u = ctl.up;
     // Distance to water: rings of samples around the player.
     let d = Infinity;
-    if (heightAtXYZ(u.x, u.y, u.z) < 0.15) d = 0;
+    if (planet.heightAtXYZ(u.x, u.y, u.z) < 0.15) d = 0;
     else {
       const e = env.set(-u.y, u.x, 0);
       if (e.lengthSq() < 1e-4) e.set(1, 0, 0);
@@ -177,7 +179,7 @@ export default function createPlayer(ctx: Ctx): PlayerSystem {
           const y = p.y + (e.y * Math.cos(a) + n.y * Math.sin(a)) * r;
           const z = p.z + (e.z * Math.cos(a) + n.z * Math.sin(a)) * r;
           const l = Math.hypot(x, y, z);
-          if (heightAtXYZ(x / l, y / l, z / l) < 0) {
+          if (planet.heightAtXYZ(x / l, y / l, z / l) < 0) {
             d = r;
             break outer;
           }
@@ -185,7 +187,7 @@ export default function createPlayer(ctx: Ctx): PlayerSystem {
       }
     }
     coast = d === Infinity ? 0 : 1 - THREE.MathUtils.smoothstep(d, 0, 40);
-    const b = biomeAt(u);
+    const b = planet.biomeAt(u);
     foliage = Math.min(1, b.forest + 0.45 * b.grass);
   }
 
@@ -196,7 +198,7 @@ export default function createPlayer(ctx: Ctx): PlayerSystem {
   const debug: PlayerDebug = {
     freeze: false,
     start() {
-      orbitPose(ctx.time, 0, orbitFrom);
+      orbitPose(ctx.time, 0, orbitFrom, 0, planet.radius);
       lockRefused = true;
       input.dragLook = true;
       setScreen('play');
@@ -247,7 +249,7 @@ export default function createPlayer(ctx: Ctx): PlayerSystem {
       return {
         pos: v3(ctl.pos), up: v3(ctl.up), fwd: v3(ctl.fwd), eye: v3(ctl.eye), camUp: v3(_cu), camFwd: v3(_cf),
         pitch: ctl.pitch, flying: ctl.flying, grounded: ctl.grounded, swimming: ctl.swimming,
-        altitude: ctl.altitude, speed: ctl.speed, terrain: heightAtXYZ(u.x, u.y, u.z), colliders: colliders.count, screen,
+        altitude: ctl.altitude, speed: ctl.speed, terrain: planet.heightAtXYZ(u.x, u.y, u.z), colliders: colliders.count, screen,
       };
     },
   };
@@ -262,13 +264,19 @@ export default function createPlayer(ctx: Ctx): PlayerSystem {
 
   let lastMode = '';
   sys.update = (c) => {
+    if (c.planet !== planet) {
+      // the world was rebuilt on another planet: respawn there and collect its colliders afresh
+      planet = c.planet;
+      ctl.setPlanet(planet);
+      colliders.reset();
+    }
     const dt = Math.min(Math.max(c.dt, 0), 0.05);
     clock += dt;
     hud.tick(dt);
 
     if (screen === 'title') {
       // Slow orbit, a pure function of time.
-      orbitPose(c.time, wide ? SHIFT : 0, eyePose, wide ? 0 : SHIFT_Y);
+      orbitPose(c.time, wide ? SHIFT : 0, eyePose, wide ? 0 : SHIFT_Y, planet.radius);
       // Narrow / portrait windows: back off so the whole planet fits across.
       const aspect = cam.aspect;
       if (aspect < 1.25) eyePose.pos.multiplyScalar(Math.pow(1.25 / aspect, 0.9));

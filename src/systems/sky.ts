@@ -8,7 +8,7 @@
 // Aerial perspective over geometry (the atmosphere veil over the planet seen from orbit) is applied
 // in post with the same integral against the depth buffer.
 import * as THREE from 'three';
-import type { Ctx, System } from '../core/context';
+import { disposeObjects, type Ctx, type System } from '../core/context';
 import { PLANET_GLSL, planetUniforms } from '../core/lighting';
 import { rng } from '../core/noise';
 import { ATMOS_GLSL, atmosUniforms, updateMoonDir } from '../sky/atmosphere';
@@ -259,6 +259,9 @@ export default function createSky(ctx: Ctx): System {
   const size = new THREE.Vector2();
 
   return {
+    dispose() {
+      disposeObjects(bg, stars);
+    },
     update(c) {
       updateMoonDir(c.sunDir);
       c.renderer.getDrawingBufferSize(size);

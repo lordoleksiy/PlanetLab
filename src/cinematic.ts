@@ -9,7 +9,9 @@
 // acceleration). The start is clamped to zero velocity (ease in from rest) and the end to a small drift.
 //
 // TUNING: edit the two tables. Positions are given on a flat "village map": east/north in world units
-// (metres along the surface) from the village centre - the same frame as `offsetDir(LANDMARKS.village, e, n)`.
+// (metres along the surface) from the village centre - the same frame as `planet.offsetDir(planet.village.dir, e, n)`.
+// The film is laid out on whichever planet ctx.planet is (on a planet without a village the map origin is the
+// spawn point); it was choreographed on DEFAULT_SPEC, so other planets get the same moves over other ground.
 // Handy map coordinates (east, north):
 //   village (0, 0)   spawn (-4, -9)   lighthouse (8, -24)   windmill (-22, 12)   hills (-60, 20)
 //   forest (57, 28)  south coast y ~ -28 for x in -70..-20   west coast x ~ -96
@@ -17,7 +19,8 @@
 // `node tools/shot.mjs --name cine --cine 0 --cine 4 ...` to look at frames.
 import * as THREE from 'three';
 import type { Ctx } from './core/context';
-import { LANDMARKS, R, heightAtXYZ, tangentFrame } from './core/terrain';
+import { Planet, tangentFrame } from './core/planet';
+import { DEFAULT_SPEC } from './core/planetSpec';
 
 export const DURATION = 20;
 
@@ -173,8 +176,29 @@ function monotoneSpline(t: number[], y: number[][], drift: number): Spline {
 // ---------------------------------------------------------------------------------------------
 // Map helpers
 // ---------------------------------------------------------------------------------------------
-const VILLAGE = LANDMARKS.village.clone();
-const { east: V_EAST, north: V_NORTH } = tangentFrame(VILLAGE, new THREE.Vector3(), new THREE.Vector3());
+// The planet the film is laid out on, and its map frame. Bound by usePlanet(), which also rebuilds the tables.
+let planet!: Planet;
+let R = 60;
+const VILLAGE = new THREE.Vector3();
+const V_EAST = new THREE.Vector3();
+const V_NORTH = new THREE.Vector3();
+let SPACE_UP!: THREE.Vector3;
+let camTable!: Float64Array[];
+let floorTable!: Float64Array;
+let warpTable!: Float64Array;
+
+/** Lay the film out on `p`. Cheap when it is already bound; rebuilds every table when the planet changes. */
+function usePlanet(p: Planet): void {
+  if (p === planet) return;
+  planet = p;
+  R = p.radius;
+  VILLAGE.copy(p.village?.dir ?? p.spawn);
+  tangentFrame(VILLAGE, V_EAST, V_NORTH);
+  SPACE_UP = spaceUp();
+  camTable = buildCamTable();
+  floorTable = buildFloorTable();
+  warpTable = buildWarpTable();
+}
 
 /** Unit direction of the map point (east, north): walk that far along the great circle from the village. */
 function mapDir(e: number, n: number, out = new THREE.Vector3()): THREE.Vector3 {
@@ -184,15 +208,15 @@ function mapDir(e: number, n: number, out = new THREE.Vector3()): THREE.Vector3 
   out.copy(V_EAST).multiplyScalar(e / dist).addScaledVector(V_NORTH, n / dist); // heading
   return out.multiplyScalar(Math.sin(a)).addScaledVector(VILLAGE, Math.cos(a)).normalize();
 }
-const groundAt = (d: THREE.Vector3) => Math.max(heightAtXYZ(d.x, d.y, d.z), 0);
+const groundAt = (d: THREE.Vector3) => Math.max(planet.heightAtXYZ(d.x, d.y, d.z), 0);
 
 /** "Up" used in space: map-north at the starting point, so the planet is framed with the village continent at
  *  the top. As the camera comes down and pitches up to the horizon it blends into the local planet up. */
-const SPACE_UP = (() => {
+function spaceUp(): THREE.Vector3 {
   const k = CAMERA_KEYS[0];
   const a = mapDir(k.e, k.n);
   return mapDir(k.e, k.n + 1).sub(a).normalize();
-})();
+}
 
 // ---------------------------------------------------------------------------------------------
 // Build the splines
@@ -211,7 +235,7 @@ const SPACE_UP = (() => {
 const CH = 8;
 const TAB_DT = 1 / 120;
 const TAB_N = Math.round(DURATION / TAB_DT) + 1;
-const camTable = (() => {
+function buildCamTable(): Float64Array[] {
   const times = CAMERA_KEYS.map((k) => k.t);
   const sp = monotoneSpline(
     times,
@@ -234,7 +258,7 @@ const camTable = (() => {
     for (let c = 0; c < CH; c++) raw[c][i] = v[c];
   }
   return raw.map((ch) => gaussianSmooth(ch, SHAPE_SMOOTHING / TAB_DT));
-})();
+}
 /** All camera channels at table time tau. */
 function channelsAt(tau: number, out: number[]): number[] {
   const x = Math.min(Math.max(tau / TAB_DT, 0), TAB_N - 1);
@@ -254,7 +278,7 @@ const sunSpline = new Spline(
 // the spline radius and that floor, so it can never dip into a hill but never bumps either.
 const FLOOR_DT = 1 / 30;
 const FLOOR_N = Math.round(DURATION / FLOOR_DT) + 1;
-const floorTable = (() => {
+function buildFloorTable(): Float64Array {
   const raw = new Float64Array(FLOOR_N);
   const tmp = new Array<number>(CH);
   const d = new THREE.Vector3(), e = new THREE.Vector3(), n = new THREE.Vector3(), p = new THREE.Vector3();
@@ -267,7 +291,7 @@ const floorTable = (() => {
       const a = (k / 8) * Math.PI * 2;
       const rr = k === 8 ? 0 : 4 / R;
       p.copy(d).addScaledVector(e, Math.cos(a) * rr).addScaledVector(n, Math.sin(a) * rr).normalize();
-      g = Math.max(g, heightAtXYZ(p.x, p.y, p.z));
+      g = Math.max(g, planet.heightAtXYZ(p.x, p.y, p.z));
     }
     raw[i] = g;
   }
@@ -279,7 +303,7 @@ const floorTable = (() => {
     out[i] = m;
   }
   return gaussianSmooth(out, 0.25 / FLOOR_DT, false);
-})();
+}
 /**
  * Gaussian blur of a table (sigma in samples). `pointReflect` mirrors through the end values, which keeps the
  * end values and end slopes; otherwise the ends are clamped.
@@ -344,7 +368,7 @@ function rawPosition(tau: number, out: THREE.Vector3): THREE.Vector3 {
 // of a second of their table time (the check reports how far off each one is).
 const WARP_DT = 1 / 120;
 const WARP_N = Math.round(DURATION / WARP_DT) + 1;
-const warpTable = (() => {
+function buildWarpTable(): Float64Array {
   const p0 = new THREE.Vector3(), p1 = new THREE.Vector3();
   const S = new Float64Array(WARP_N); // raw arc length at tau_i
   rawPosition(0, p0);
@@ -376,7 +400,7 @@ const warpTable = (() => {
   // the piecewise-linear inverse has tiny slope kinks at the table nodes: blur them away (point reflection at
   // the ends keeps W(0) = 0, W(T) = T and the end slopes)
   return gaussianSmooth(W, 3);
-})();
+}
 
 /** Warped key time for film time t (Catmull-Rom on the table: C1, monotone in practice). */
 export function warp(t: number): number {
@@ -492,6 +516,7 @@ const _state: CameraState = {
 
 /** Set ctx.camera and ctx.sunDir for cinematic time t (0..DURATION). Pure function of t. */
 export function applyCinematic(t: number, ctx: Ctx): void {
+  usePlanet(ctx.planet);
   const s = cameraState(t, _state);
   const cam = ctx.camera;
   cam.position.copy(s.position);
@@ -533,7 +558,9 @@ export interface CinematicReport {
   keyArrival: [number, number][];
 }
 
-export function checkCinematic(step = 1 / 240): CinematicReport {
+export function checkCinematic(step = 1 / 240, on?: Planet): CinematicReport {
+  // the planet last shown (in the page), else the default one (in node)
+  usePlanet(on ?? planet ?? new Planet(DEFAULT_SPEC));
   const N = Math.round(DURATION / step);
   const mk = (): CameraState => ({ position: new THREE.Vector3(), quaternion: new THREE.Quaternion(), fov: 0, up: new THREE.Vector3(), upMargin: 1, bankDeg: 0, clearance: 0 });
   const pos: THREE.Vector3[] = [];

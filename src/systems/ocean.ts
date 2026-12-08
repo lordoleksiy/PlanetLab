@@ -2,17 +2,17 @@
 // Depth comes from a baked height atlas of heightAt() (src/terrain/grid.ts) sampled with a cubic
 // B-spline, so shoreline foam and the shallow-water fade are smooth curves, not polygons.
 import * as THREE from 'three';
-import type { Ctx, System } from '../core/context';
+import { disposeObjects, type Ctx, type System } from '../core/context';
 import { PLANET_GLSL, planetUniforms } from '../core/lighting';
-import { R } from '../core/terrain';
-import { getHeightTexture, getPlanetGrid, gidx, GRID_N, GRID_PAD, HEIGHT_TEX_GLSL } from '../terrain/grid';
+import type { Planet } from '../core/planet';
+import { GRID_PAD, heightTexGlsl } from '../terrain/grid';
 import { NOISE_GLSL } from '../terrain/glsl';
 import { ATMOS_GLSL, atmosUniforms } from '../sky/atmosphere';
 
 export const order = -9;
 
-/** Ocean cells per cube face edge (must divide GRID_N). 96 -> ~1 unit spacing. */
-const OCEAN_N = 96;
+/** Ocean cells per cube face edge: half the terrain grid's (96 -> ~1 unit spacing at the default 192). */
+const oceanN = (gridN: number) => gridN / 2;
 
 export interface OceanSystem extends System {
   mesh: THREE.Mesh;
@@ -42,13 +42,13 @@ vec4 tpSwell(vec3 p, float t) {
 }
 `;
 
-const VERT = /* glsl */ `
+const vert = (R: number, gridN: number) => /* glsl */ `
 #include <common>
 #include <shadowmap_pars_vertex>
 ${PLANET_GLSL}
 ${SWELL_GLSL}
 uniform sampler2D uHeightTex;
-${HEIGHT_TEX_GLSL}
+${heightTexGlsl(gridN)}
 varying vec3 vWorld;
 void main() {
   vec3 dir = normalize(position);
@@ -66,7 +66,7 @@ void main() {
 }
 `;
 
-const FRAG = /* glsl */ `
+const frag = (R: number, gridN: number) => /* glsl */ `
 #include <common>
 #include <packing>
 #include <bsdfs>
@@ -78,7 +78,7 @@ ${ATMOS_GLSL}
 ${NOISE_GLSL}
 ${SWELL_GLSL}
 uniform sampler2D uHeightTex;
-${HEIGHT_TEX_GLSL}
+${heightTexGlsl(gridN)}
 varying vec3 vWorld;
 const float PR = ${R.toFixed(1)};
 
@@ -227,13 +227,14 @@ void main() {
 }
 `;
 
-function buildOceanGeometry(): THREE.BufferGeometry {
-  const { heights } = getPlanetGrid();
+function buildOceanGeometry(planet: Planet): THREE.BufferGeometry {
+  const R = planet.radius;
+  const { heights, dirs, gidx, n: GRID_N } = planet.grid;
+  const OCEAN_N = oceanN(GRID_N);
   const step = GRID_N / OCEAN_N;
   const V = OCEAN_N + 1;
   const pos = new Float32Array(6 * V * V * 3);
   const nrm = new Float32Array(6 * V * V * 3);
-  const { dirs } = getPlanetGrid();
   for (let f = 0; f < 6; f++) {
     for (let j = 0; j < V; j++) {
       for (let i = 0; i < V; i++) {
@@ -275,18 +276,19 @@ function buildOceanGeometry(): THREE.BufferGeometry {
 }
 
 export default function createOcean(ctx: Ctx): OceanSystem {
-  const geo = buildOceanGeometry();
+  const planet = ctx.planet;
+  const geo = buildOceanGeometry(planet);
   const uniforms = {
     ...THREE.UniformsUtils.clone(THREE.UniformsLib.lights),
     ...planetUniforms,
     ...atmosUniforms,
-    uHeightTex: { value: getHeightTexture() },
+    uHeightTex: { value: planet.heightTexture },
   };
   const material = new THREE.ShaderMaterial({
     name: 'ocean',
     uniforms,
-    vertexShader: VERT,
-    fragmentShader: FRAG,
+    vertexShader: vert(planet.radius, planet.grid.n),
+    fragmentShader: frag(planet.radius, planet.grid.n),
     lights: true,
     transparent: true,
     depthWrite: true,
@@ -299,5 +301,11 @@ export default function createOcean(ctx: Ctx): OceanSystem {
   mesh.matrixAutoUpdate = false;
   mesh.updateMatrix();
   ctx.scene.add(mesh);
-  return { mesh, material };
+  return {
+    mesh,
+    material,
+    dispose() {
+      disposeObjects(mesh); // the height texture belongs to the planet
+    },
+  };
 }

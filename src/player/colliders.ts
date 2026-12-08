@@ -1,21 +1,20 @@
 // Defensive collider gathering from other systems (village buildings, forest trees).
-// Neither module is required: if they are absent, or export something unexpected, we just get
+// Neither system is required: if they are absent, or expose something unexpected, we just get
 // fewer colliders. Accepted shapes per entry:
 //   THREE.Vector3 (world pos, or a unit direction -> placed on the surface)
 //   { position | pos | center | p | dir: Vector3, radius? | r?, height? | h? }
 //   { x, y, z, radius? | r? }
 import * as THREE from 'three';
 import type { Ctx } from '../core/context';
-import { surfacePoint } from '../core/terrain';
+import type { Planet } from '../core/planet';
 import type { Circle } from './controller';
 
-type Loader = () => Promise<unknown>;
 type AnyRec = Record<string, unknown>;
 
 const isVec = (v: unknown): v is THREE.Vector3 =>
   !!v && typeof v === 'object' && typeof (v as AnyRec).x === 'number' && typeof (v as AnyRec).y === 'number' && typeof (v as AnyRec).z === 'number';
 
-function toCircle(e: unknown, defR: number, defH: number): Circle | null {
+function toCircle(planet: Planet, e: unknown, defR: number, defH: number): Circle | null {
   if (!e || typeof e !== 'object') return null;
   const o = e as AnyRec;
   let p: THREE.Vector3 | null = null;
@@ -24,7 +23,7 @@ function toCircle(e: unknown, defR: number, defH: number): Circle | null {
   if (!p && isVec(o.dir)) { p = new THREE.Vector3().copy(o.dir as THREE.Vector3); isDir = true; }
   if (!p && isVec(o)) p = new THREE.Vector3(o.x as number, o.y as number, o.z as number);
   if (!p || !Number.isFinite(p.x + p.y + p.z)) return null;
-  if (isDir || Math.abs(p.length() - 1) < 1e-3) surfacePoint(p, p);
+  if (isDir || Math.abs(p.length() - 1) < 1e-3) planet.surfacePoint(p, p);
   const num = (...ks: string[]) => { for (const k of ks) if (typeof o[k] === 'number' && Number.isFinite(o[k])) return o[k] as number; return undefined; };
   const r = num('radius', 'r') ?? defR;
   const h = num('height', 'h') ?? defH;
@@ -32,7 +31,7 @@ function toCircle(e: unknown, defR: number, defH: number): Circle | null {
   return { p, r, h };
 }
 
-function toList(v: unknown, defR: number, defH: number): Circle[] {
+function toList(planet: Planet, v: unknown, defR: number, defH: number): Circle[] {
   let arr: unknown = v;
   if (arr && typeof arr === 'object' && !Array.isArray(arr) && Symbol.iterator in (arr as object)) arr = Array.from(arr as Iterable<unknown>);
   if (!Array.isArray(arr)) return [];
@@ -41,19 +40,19 @@ function toList(v: unknown, defR: number, defH: number): Circle[] {
   if (arr.length && typeof arr[0] === 'number') {
     const stride = arr.length % 3 === 0 ? 3 : arr.length % 4 === 0 ? 4 : 0;
     for (let i = 0; stride && i + stride <= arr.length; i += stride) {
-      const c = toCircle({ x: arr[i], y: arr[i + 1], z: arr[i + 2], r: stride === 4 ? arr[i + 3] : undefined }, defR, defH);
+      const c = toCircle(planet, { x: arr[i], y: arr[i + 1], z: arr[i + 2], r: stride === 4 ? arr[i + 3] : undefined }, defR, defH);
       if (c) out.push(c);
     }
     return out;
   }
   for (const e of arr) {
-    const c = toCircle(e, defR, defH);
+    const c = toCircle(planet, e, defR, defH);
     if (c) out.push(c);
   }
   return out;
 }
 
-interface Source { name: string; fn: string; load?: Loader; defR: number; defH: number; got: Circle[] | null }
+interface Source { name: string; fn: string; defR: number; defH: number; got: Circle[] | null }
 
 /** Polls the sources for a while (they build asynchronously), then keeps a near-list for the player. */
 export class ColliderSet {
@@ -64,11 +63,21 @@ export class ColliderSet {
   private nextNear = 0;
   near: Circle[] = [];
 
-  constructor(loaders: Record<string, Loader>) {
+  constructor() {
     this.sources = [
-      { name: 'village', fn: 'getColliders', load: loaders['./village.ts'], defR: 2.5, defH: 9, got: null },
-      { name: 'forest', fn: 'getTreePositions', load: loaders['./forest.ts'], defR: 0.45, defH: 9, got: null },
+      { name: 'village', fn: 'getColliders', defR: 2.5, defH: 9, got: null },
+      { name: 'forest', fn: 'getTreePositions', defR: 0.45, defH: 9, got: null },
     ];
+  }
+
+  /** Forget everything and poll again (the world systems were rebuilt). */
+  reset() {
+    for (const s of this.sources) s.got = null;
+    this.all = [];
+    this.near.length = 0;
+    this.tries = 0;
+    this.nextPoll = 0;
+    this.nextNear = 0;
   }
 
   get count() {
@@ -99,10 +108,9 @@ export class ColliderSet {
       if (!(s.name in ctx.systems)) continue; // only use systems that main actually loaded
       try {
         const sys = ctx.systems[s.name] as unknown as AnyRec;
-        let f = sys?.[s.fn];
-        if (typeof f !== 'function' && s.load) f = ((await s.load()) as AnyRec)?.[s.fn];
+        const f = sys?.[s.fn];
         if (typeof f !== 'function') continue;
-        s.got = toList((f as () => unknown).call(sys), s.defR, s.defH);
+        s.got = toList(ctx.planet, (f as () => unknown).call(sys), s.defR, s.defH);
       } catch {
         s.got = null;
       }

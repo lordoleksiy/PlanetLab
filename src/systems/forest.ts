@@ -6,10 +6,10 @@
 // pass uses a matching customDepthMaterial so shadows sway with them.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import type { Ctx, System } from '../core/context';
+import { disposeObjects, type Ctx, type System } from '../core/context';
 import { applyPlanetLighting, planetUniforms } from '../core/lighting';
-import { rng, simplex3 } from '../core/noise';
-import { biomeAt, heightAtXYZ, LANDMARKS, normalAt, R, surfacePoint, uprightQuaternion } from '../core/terrain';
+import { createNoise, rng } from '../core/noise';
+import { uprightQuaternion, type Feature, type Planet } from '../core/planet';
 import { floraStat, onlyHas, wantsDebugGround } from '../flora/common';
 import { makeDebugGround } from '../flora/debugGround';
 import { pathAt } from '../flora/paths';
@@ -20,10 +20,12 @@ export const order = 21;
 /** Radius (world units) of the little glade kept clear at the forest centre. */
 const GLADE = 7;
 
-let treePositions = new Float32Array(0);
-/** xyz world positions of every tree trunk base (ground level). Filled once the forest is built. */
-export function getTreePositions(): Float32Array {
-  return treePositions;
+/** Noise for the shapes of the tree / bush / rock meshes. Fixed seed: shapes do not change with the planet. */
+const { simplex3 } = createNoise(1337);
+
+export interface ForestSystem extends System {
+  /** xyz world positions of every tree trunk base (ground level). */
+  getTreePositions(): Float32Array;
 }
 
 // -------------------------------------------------------------------------------------------------
@@ -346,6 +348,10 @@ const ss = (a: number, b: number, x: number) => {
   return t * t * (3 - 2 * t);
 };
 const angleTo = (d: THREE.Vector3, l: THREE.Vector3) => Math.acos(Math.max(-1, Math.min(1, d.dot(l))));
+/** Angle from d to a feature (Infinity when the planet does not have it). */
+const angleToF = (d: THREE.Vector3, f: Feature | null) => (f ? angleTo(d, f.dir) : Infinity);
+/** True if d is closer to the feature than `a` (an angle tuned on the default planet, scaled by the feature). */
+const near = (d: THREE.Vector3, f: Feature | null, a: number) => !!f && angleTo(d, f.dir) < a * f.k;
 
 /** Poisson-ish occupancy on the planet surface (world-space spatial hash). */
 class Occupancy {
@@ -399,10 +405,16 @@ function randomDir(rand: () => number, out: THREE.Vector3): THREE.Vector3 {
 
 interface Collider { x: number; y: number; z: number; r: number }
 
-function placeAll(colliders: Collider[]) {
+function placeAll(planet: Planet, colliders: Collider[]) {
+  const R = planet.radius;
+  const { simplex3 } = planet.noise;
+  const { village, windmill, lighthouse, forest } = planet;
+  const heightAtXYZ = (x: number, y: number, z: number) => planet.heightAtXYZ(x, y, z);
+  const biomeAt = (d: THREE.Vector3) => planet.biomeAt(d);
+  const surfacePoint = (d: THREE.Vector3, out: THREE.Vector3, lift?: number) => planet.surfacePoint(d, out, lift);
   /** true if p keeps clear of every village collider by extra world units, and is off the dirt paths */
   // keep the classic camera spots (hill top, spawn) free of bushes and boulders in the foreground
-  const spots = [LANDMARKS.hills, LANDMARKS.spawn].map((s) => surfacePoint(s, new THREE.Vector3()));
+  const spots = [planet.hills?.dir, planet.spawn].flatMap((s) => (s ? [surfacePoint(s, new THREE.Vector3())] : []));
   const clear = (p: THREE.Vector3, dir: THREE.Vector3, extra: number) => {
     for (const s of spots) if (s.distanceToSquared(p) < (4.5 + extra) * (4.5 + extra)) return false;
     for (const c of colliders) {
@@ -410,7 +422,7 @@ function placeAll(colliders: Collider[]) {
       const need = c.r + extra;
       if (dx * dx + dy * dy + dz * dz < need * need) return false;
     }
-    return pathAt(dir, extra * 0.5) < 0.05;
+    return pathAt(planet, dir, extra * 0.5) < 0.05;
   };
   const trees: Inst[][] = PINES.map(() => []);
   const bushes: Inst[] = [];
@@ -431,10 +443,10 @@ function placeAll(colliders: Collider[]) {
       // quick reject: the forest + copses only exist on land well above sea level
       if (heightAtXYZ(d.x, d.y, d.z) < 1.25) continue;
       // a small glade at the forest centre
-      if (angleTo(d, LANDMARKS.forest) < GLADE / R) continue;
+      if (forest && angleTo(d, forest.dir) < GLADE / R) continue;
       const b = biomeAt(d);
       if (b.h < 1.25 || b.village > 0.005 || b.rock > 0.4 || b.forest < 0.04) continue;
-      if (angleTo(d, LANDMARKS.windmill) < 0.16 || angleTo(d, LANDMARKS.lighthouse) < 0.24) continue;
+      if (near(d, windmill, 0.16) || near(d, lighthouse, 0.24)) continue;
       const p = ss(0.04, 0.4, b.forest) * Math.pow(1 - b.sand, 3);
       if (u0 > p) continue;
       const centre = ss(0.3, 0.9, b.forest);
@@ -466,13 +478,14 @@ function placeAll(colliders: Collider[]) {
       if (heightAtXYZ(d.x, d.y, d.z) < 1.0) continue;
       const b = biomeAt(d);
       if (b.rock > 0.4 || b.sand > 0.4) continue;
-      if (angleTo(d, LANDMARKS.windmill) < 0.12 || angleTo(d, LANDMARKS.lighthouse) < 0.14) continue;
+      if (near(d, windmill, 0.12) || near(d, lighthouse, 0.14)) continue;
       const forestEdge = ss(0.02, 0.12, b.forest) * ss(0.65, 0.3, b.forest);
       // village outskirts: clumps (noise-gated) in a broad band outside the green, never a neat ring
-      const av = angleTo(d, LANDMARKS.village);
-      const villageEdge = ss(0.3, 0.34, av) * ss(0.48, 0.38, av) * ss(0.15, 0.45, simplex3(d.x * 11 + 4, d.y * 11, d.z * 11 - 2));
-      const glade = ss(GLADE + 2.5, GLADE, angleTo(d, LANDMARKS.forest) * R);
-      const sprinkle = av > 0.38 ? 0.004 * b.grass : 0;
+      const av = angleToF(d, village);
+      const vk = village?.k ?? 1;
+      const villageEdge = village ? ss(0.3 * vk, 0.34 * vk, av) * ss(0.48 * vk, 0.38 * vk, av) * ss(0.15, 0.45, simplex3(d.x * 11 + 4, d.y * 11, d.z * 11 - 2)) : 0;
+      const glade = ss(GLADE + 2.5, GLADE, angleToF(d, forest) * R);
+      const sprinkle = av > 0.38 * vk ? 0.004 * b.grass : 0;
       const p = Math.max(forestEdge * 0.55, villageEdge * 0.45, sprinkle, glade * 0.5);
       if (u0 > p) continue;
       const s = 0.55 + 0.7 * u1 * u1;
@@ -500,7 +513,7 @@ function placeAll(colliders: Collider[]) {
       if (!occSmall.free(tmp, size, 0.75)) return false;
       if (!clear(tmp, dir, size + 0.5)) return false;
       occSmall.add(tmp, size);
-      normalAt(dir, n);
+      planet.normalAt(dir, n);
       up.copy(n).multiplyScalar(0.75).addScaledVector(dir, 0.25).normalize();
       const sy = size * (0.6 + 0.4 * rand());
       const pos = surfacePoint(dir, new THREE.Vector3(), -0.32 * sy);
@@ -519,11 +532,12 @@ function placeAll(colliders: Collider[]) {
     for (let c = 0; c < 40000 && rocks.length < 380; c++) {
       randomDir(rand, d);
       const u0 = rand(), u1 = rand();
-      const al = angleTo(d, LANDMARKS.lighthouse);
+      const al = angleToF(d, lighthouse);
+      const lk = lighthouse?.k ?? 1;
       const b = biomeAt(d);
-      if (b.village > 0.05 || angleTo(d, LANDMARKS.village) < 0.36 || angleTo(d, LANDMARKS.windmill) < 0.1) continue;
+      if (b.village > 0.05 || near(d, village, 0.36) || near(d, windmill, 0.1)) continue;
       let p = 0, size = 0.6, cluster = 1;
-      if (al > 0.06 && al < 0.2 && b.h > -0.8) {
+      if (al > 0.06 * lk && al < 0.2 * lk && b.h > -0.8) {
         p = 0.6; size = 0.6 + 1.2 * u1; cluster = 3;
       } else if (b.h > -0.6 && b.h < 0.95) {
         p = 0.05; size = 0.4 + 0.8 * u1; cluster = 2;
@@ -572,32 +586,27 @@ function instanced(geo: THREE.BufferGeometry, mat: THREE.Material, list: Inst[],
 
 /**
  * The village's solid footprints (houses, lighthouse, windmill, lamps...), so nothing grows through them.
- * village.ts fills them synchronously when it is created, which happens concurrently with us; wait for it
- * (bounded) instead of importing it eagerly, so a broken village file can't take the forest down.
+ * The village system is created concurrently with us; wait for it (bounded) instead of importing it,
+ * so a broken village file can't take the forest down.
  */
-async function villageColliders(): Promise<Collider[]> {
+async function villageColliders(ctx: Ctx): Promise<Collider[]> {
   if (!onlyHas('village')) return [];
-  const load = import.meta.glob('./village.ts')['./village.ts'];
-  if (!load) return [];
-  try {
-    const mod = (await load()) as { getColliders?: () => Collider[] };
-    for (let i = 0; i < 400; i++) {
-      const c = mod.getColliders?.() ?? [];
-      if (c.length) return c.slice();
-      await new Promise((r) => setTimeout(r, 10));
-    }
-  } catch {
-    // village failed to load: grow without it
+  for (let i = 0; i < 400; i++) {
+    const v = ctx.systems.village as { getColliders?: () => Collider[] } | undefined;
+    if (v) return v.getColliders?.().slice() ?? [];
+    await new Promise((r) => setTimeout(r, 10));
   }
-  return [];
+  return []; // village failed to load: grow without it
 }
 
-export default async function createForest(ctx: Ctx): Promise<System> {
-  const colliders = await villageColliders();
+export default async function createForest(ctx: Ctx): Promise<ForestSystem> {
+  const planet = ctx.planet;
+  const colliders = await villageColliders(ctx);
   const t0 = performance.now();
-  if (wantsDebugGround(ctx.mode) && !onlyHas('grass')) ctx.scene.add(makeDebugGround());
+  const debugGround = wantsDebugGround(ctx.mode) && !onlyHas('grass') ? makeDebugGround(planet) : null;
+  if (debugGround) ctx.scene.add(debugGround);
   const t1 = performance.now();
-  const { trees, bushes, rocks } = placeAll(colliders);
+  const { trees, bushes, rocks } = placeAll(planet, colliders);
   const t2 = performance.now();
 
   const group = new THREE.Group();
@@ -611,11 +620,11 @@ export default async function createForest(ctx: Ctx): Promise<System> {
     for (const t of trees[i]) {
       // trunk base at ground level (instances are sunk 0.35)
       const g = t.pos.clone().normalize();
-      surfacePoint(g, g);
+      planet.surfacePoint(g, g);
       all.push(g.x, g.y, g.z);
     }
   });
-  treePositions = new Float32Array(all);
+  const treePositions = new Float32Array(all);
 
   const bush = swayMaterials('bush', swayGLSL(0.004, 0.02, 0.006));
   const bushMesh = instanced(bushGeometry(), bush.mat, bushes, 'bushes');
@@ -634,5 +643,11 @@ export default async function createForest(ctx: Ctx): Promise<System> {
     placeMs: Math.round(t2 - t1),
     colliders: colliders.length,
   });
-  return {};
+  return {
+    getTreePositions: () => treePositions,
+    dispose() {
+      disposeObjects(group);
+      if (debugGround) disposeObjects(debugGround);
+    },
+  };
 }

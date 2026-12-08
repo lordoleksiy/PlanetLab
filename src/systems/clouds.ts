@@ -12,9 +12,8 @@
 // Shadows: the mesh casts into ctx.sun's shadow map through a light-facing, noise-eroded,
 // alpha-tested depth material.
 import * as THREE from 'three';
-import type { Ctx, System } from '../core/context';
+import { disposeObjects, type Ctx, type System } from '../core/context';
 import { PLANET_GLSL, planetUniforms } from '../core/lighting';
-import { R } from '../core/terrain';
 import { rng } from '../core/noise';
 import { atmosUniforms, cloudFog, skyAmbientCPU, sunTintCPU, updateMoonDir } from '../sky/atmosphere';
 
@@ -38,7 +37,8 @@ interface Cloud {
   count: number;
 }
 
-function buildClouds() {
+/** Clouds around a planet of sea-level radius R (the layer sits a fixed 21.5..30 units above the sea). */
+function buildClouds(R: number) {
   const rand = rng(777);
   const clouds: Cloud[] = [];
   const puffs: Puff[] = [];
@@ -376,7 +376,7 @@ export interface CloudsSystem extends System {
 }
 
 export default function createClouds(ctx: Ctx): CloudsSystem {
-  const { clouds, puffs } = buildClouds();
+  const { clouds, puffs } = buildClouds(ctx.planet.radius);
   const N = puffs.length;
 
   // ---- static per-puff data texture (4 rows) ----
@@ -453,6 +453,11 @@ export default function createClouds(ctx: Ctx): CloudsSystem {
   const tint = new THREE.Color();
 
   return {
+    dispose() {
+      disposeObjects(mesh);
+      tex.dispose();
+      cloudFog.amount = 0;
+    },
     cloudsAt(t: number) {
       return clouds.map((cl) => ({
         centre: cl.centre.clone().applyAxisAngle(cl.axis, cl.omega * t),

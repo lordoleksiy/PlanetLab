@@ -1,6 +1,8 @@
 import * as THREE from 'three';
-import { createContext, sunDirFromAngle, syncEnvironment, type Ctx, type Mode, type Post, type System } from './core/context';
-import { heightAt, R, tangentFrame } from './core/terrain';
+import { createContext, fitToPlanet, sunDirFromAngle, syncEnvironment, type Ctx, type Mode, type Post, type System } from './core/context';
+import { Planet, tangentFrame } from './core/planet';
+import { DEFAULT_SPEC, type PlanetSpec } from './core/planetSpec';
+import { setAtmosphereRadius } from './sky/atmosphere';
 
 // ---------------------------------------------------------------------------------------------
 // URL parameters
@@ -32,13 +34,15 @@ window.addEventListener('unhandledrejection', (e) => fail(`rejection: ${e.reason
 if (mode !== 'play') document.getElementById('credit')?.remove();
 
 const canvas = document.getElementById('game') as HTMLCanvasElement;
-const ctx = createContext(canvas, mode);
+const ctx = createContext(canvas, mode, new Planet(DEFAULT_SPEC));
+setAtmosphereRadius(ctx.planet.radius);
 ctx.renderer.debug.onShaderError = (gl, program, vs, fs) => {
   const log = (s: WebGLShader) => gl.getShaderInfoLog(s) || '';
   fail(`shader error: ${gl.getProgramInfoLog(program)}\nVS: ${log(vs)}\nFS: ${log(fs)}`);
 };
 
-const systems: { name: string; order: number; sys: System }[] = [];
+/** `keep`: the module exports `persistent = true` (it survives setPlanet and follows ctx.planet itself). */
+const systems: { name: string; order: number; keep: boolean; sys: System }[] = [];
 let post: Post | null = null;
 let cinematic: { DURATION: number; applyCinematic(t: number, ctx: Ctx): void } | null = null;
 
@@ -62,28 +66,65 @@ function frame(dt: number) {
   else ctx.renderer.render(ctx.scene, ctx.camera);
 }
 
-async function boot() {
-  // Systems: every file in src/systems default-exports `(ctx) => System | Promise<System>`,
-  // optionally with `export const order = n` (lower updates first; default 0).
-  const mods = import.meta.glob('./systems/*.ts');
+// Systems: every file in src/systems default-exports `(ctx) => System | Promise<System>`,
+// optionally with `export const order = n` (lower updates first; default 0) and `export const persistent = true`
+// (not rebuilt by setPlanet).
+type SystemModule = { default: (ctx: Ctx) => System | Promise<System>; order?: number; persistent?: boolean };
+const systemMods = Object.entries(import.meta.glob('./systems/*.ts'))
+  .map(([path, load]) => ({ name: path.slice('./systems/'.length, -3), load: load as () => Promise<SystemModule> }))
+  .filter((m) => !only || only.includes(m.name));
+
+/** Create the systems (all of them, or only the ones that are not persistent) concurrently, in load order. */
+async function createSystems(worldOnly: boolean) {
   const loaded = await Promise.all(
-    Object.entries(mods)
-      .map(([path, load]) => ({ name: path.slice('./systems/'.length, -3), load }))
-      .filter((m) => !only || only.includes(m.name))
-      .map(async (m) => {
-        try {
-          const mod = (await m.load()) as { default: (ctx: Ctx) => System | Promise<System>; order?: number };
-          const sys = (await mod.default(ctx)) ?? {};
-          ctx.systems[m.name] = sys;
-          return { name: m.name, order: mod.order ?? 0, sys };
-        } catch (e) {
-          fail(`system "${m.name}" failed to load: ${(e as Error)?.stack ?? e}`);
-          return null;
-        }
-      }),
+    systemMods.map(async (m) => {
+      try {
+        const mod = await m.load();
+        if (worldOnly && mod.persistent) return null;
+        const sys = (await mod.default(ctx)) ?? {};
+        ctx.systems[m.name] = sys;
+        return { name: m.name, order: mod.order ?? 0, keep: !!mod.persistent, sys };
+      } catch (e) {
+        fail(`system "${m.name}" failed to load: ${(e as Error)?.stack ?? e}`);
+        return null;
+      }
+    }),
   );
   for (const l of loaded) if (l) systems.push(l);
   systems.sort((a, b) => a.order - b.order);
+}
+
+/**
+ * Replace the planet: dispose every world system (everything but the persistent ones, e.g. the player), free
+ * the old planet's GPU resources, fit camera / shadows / atmosphere to the new one and rebuild the world.
+ * Calls are queued behind boot and behind each other, so overlapping calls run one after the other.
+ */
+let planetQueue: Promise<void> | null = null;
+function setPlanet(spec: PlanetSpec): Promise<void> {
+  const run = async () => {
+    const next = new Planet(spec); // validates the spec before anything is torn down
+    for (const s of systems.filter((s) => !s.keep).reverse()) {
+      try {
+        s.sys.dispose?.();
+      } catch (e) {
+        fail(`system "${s.name}" failed to dispose: ${(e as Error)?.stack ?? e}`);
+      }
+      delete ctx.systems[s.name];
+    }
+    for (let i = systems.length - 1; i >= 0; i--) if (!systems[i].keep) systems.splice(i, 1);
+    ctx.planet.dispose();
+    ctx.planet = next;
+    ctx.clearGlows();
+    fitToPlanet(ctx);
+    setAtmosphereRadius(next.radius);
+    await createSystems(true);
+    resize();
+  };
+  return (planetQueue = (planetQueue ?? tp.ready).then(run, run));
+}
+
+async function boot() {
+  await createSystems(false);
 
   if (!params.has('nopost')) {
     const postMods = import.meta.glob('./render/post.ts');
@@ -168,7 +209,7 @@ const tp = {
   setGroundView(dx: number, dy: number, dz: number, height = 1.7, yawDeg = 0, pitchDeg = 0, fov = 55) {
     const dir = new THREE.Vector3(dx, dy, dz).normalize();
     const cam = ctx.camera;
-    cam.position.copy(dir).multiplyScalar(R + Math.max(heightAt(dir), 0) + height);
+    cam.position.copy(dir).multiplyScalar(ctx.planet.radius + Math.max(ctx.planet.heightAt(dir), 0) + height);
     tangentFrame(dir, _e, _n);
     const yaw = THREE.MathUtils.degToRad(yawDeg);
     const pitch = THREE.MathUtils.degToRad(pitchDeg);
@@ -191,6 +232,12 @@ const tp = {
     frame(dt);
     return true;
   },
+  /** A copy of the default planet's spec, to start your own from. */
+  defaultSpec(): PlanetSpec {
+    return structuredClone(DEFAULT_SPEC);
+  },
+  /** Swap the planet and rebuild the world (see setPlanet above). Resolves once the new world is built. */
+  setPlanet,
   info() {
     const i = ctx.renderer.info;
     return { calls: i.render.calls, triangles: i.render.triangles, programs: i.programs?.length ?? 0, geometries: i.memory.geometries, textures: i.memory.textures };

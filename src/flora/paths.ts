@@ -1,7 +1,8 @@
-// CPU mirror of the terrain's dirt paths (src/systems/terrain.ts: makePaths + tpPaths in GLSL),
-// so grass can stay off them. Keep in sync with terrain.ts if the paths change there.
+// The dirt paths radiating from the village to the lighthouse, the windmill and the spawn point.
+// planetPaths() is used by the terrain shader (tpPaths in GLSL, src/systems/terrain.ts), pathAt() is its
+// CPU mirror so grass and bushes can stay off them. Keep the two in sync if the paths change.
 import * as THREE from 'three';
-import { LANDMARKS, R } from '../core/terrain';
+import type { Planet } from '../core/planet';
 
 const fract = (x: number) => x - Math.floor(x);
 function tpHash(x: number, y: number, z: number): number {
@@ -20,28 +21,39 @@ function vnoise(px: number, py: number, pz: number): number {
   return 2 * L(L(L(a, b, ux), L(c, d, ux), uy), L(L(e, f, ux), L(g, h, ux), uy), uz) - 1;
 }
 
-function slerpDir(a: THREE.Vector3, b: THREE.Vector3, units: number): THREE.Vector3 {
+function slerpDir(a: THREE.Vector3, b: THREE.Vector3, units: number, R: number): THREE.Vector3 {
   const ang = a.angleTo(b);
   const axis = new THREE.Vector3().crossVectors(a, b).normalize();
   return a.clone().applyAxisAngle(axis, Math.min(units / R, ang));
 }
 
-interface Path { a: THREE.Vector3; n: THREE.Vector3; c: THREE.Vector3; L: number }
-const PATHS: Path[] = (() => {
-  const v = LANDMARKS.village;
-  const targets = [
-    { to: LANDMARKS.lighthouse, endShort: 2.0 },
-    { to: LANDMARKS.windmill, endShort: 1.2 },
-    { to: LANDMARKS.spawn, endShort: -6 },
+/** A path along a great circle: starts at `a`, rotates about axis `n` by angle `L`; c = n x a. */
+export interface Path { a: THREE.Vector3; n: THREE.Vector3; c: THREE.Vector3; L: number }
+const cache = new WeakMap<Planet, Path[]>();
+
+/** The planet's dirt paths (none without a village). Cached per planet. */
+export function planetPaths(planet: Planet): Path[] {
+  let paths = cache.get(planet);
+  if (paths) return paths;
+  const R = planet.radius;
+  const v = planet.village?.dir;
+  const targets = !v ? [] : [
+    // ends a little short of the lighthouse rock table / windmill top / just past the spawn point
+    planet.lighthouse && { to: planet.lighthouse.dir, endShort: 2.0 },
+    planet.windmill && { to: planet.windmill.dir, endShort: 1.2 },
+    { to: planet.spawn, endShort: -6 },
   ];
-  return targets.map((t) => {
-    const a = slerpDir(v, t.to, 4.5);
+  paths = targets.flatMap((t) => {
+    if (!t || !v) return [];
+    const a = slerpDir(v, t.to, 4.5, R);
     const full = v.angleTo(t.to) * R;
     const axis = new THREE.Vector3().crossVectors(v, t.to).normalize();
     const b = v.clone().applyAxisAngle(axis, (full - t.endShort) / R);
-    return { a, n: axis.clone(), c: new THREE.Vector3().crossVectors(axis, a), L: a.angleTo(b) };
+    return [{ a, n: axis.clone(), c: new THREE.Vector3().crossVectors(axis, a), L: a.angleTo(b) }];
   });
-})();
+  cache.set(planet, paths);
+  return paths;
+}
 
 const ss = (a: number, b: number, x: number) => {
   const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
@@ -50,7 +62,9 @@ const ss = (a: number, b: number, x: number) => {
 const _pr = new THREE.Vector3();
 
 /** 0..1 dirt-path coverage at unit direction d. `widen` (world units) grows the path's soft edge. */
-export function pathAt(d: THREE.Vector3, widen = 0): number {
+export function pathAt(planet: Planet, d: THREE.Vector3, widen = 0): number {
+  const PATHS = planetPaths(planet);
+  const R = planet.radius;
   let m = 0;
   for (let i = 0; i < PATHS.length; i++) {
     const { a, n, c, L } = PATHS[i];

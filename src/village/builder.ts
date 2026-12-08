@@ -3,7 +3,10 @@
 // attribute (rgb = emissive colour * intensity, w = local sun height below which it switches on),
 // and is merged into one BufferGeometry so the whole village is a handful of draw calls.
 import * as THREE from 'three';
-import { simplex3 } from '../core/noise';
+import { createNoise } from '../core/noise';
+
+/** Colour-variation noise. Fixed seed: the look of the buildings does not change with the planet. */
+const { simplex3 } = createNoise(1337);
 
 const _p = new THREE.Vector3();
 const _n = new THREE.Vector3();
