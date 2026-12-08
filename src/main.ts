@@ -3,6 +3,7 @@ import { createContext, fitToPlanet, sunDirFromAngle, syncEnvironment, type Ctx,
 import { Planet, tangentFrame } from './core/planet';
 import { DEFAULT_SPEC, type PlanetSpec } from './core/planetSpec';
 import { setAtmosphereRadius } from './sky/atmosphere';
+import { mountPromptPanel, PromptPlanet } from './ui/promptPanel';
 
 // ---------------------------------------------------------------------------------------------
 // URL parameters
@@ -238,11 +239,18 @@ const tp = {
   },
   /** Swap the planet and rebuild the world (see setPlanet above). Resolves once the new world is built. */
   setPlanet,
+  /** Prompt -> Planet (dev server only): ask Claude to change the world, as the in-game panel does. */
+  prompt: (text: string) => promptPlanet.submit(text),
+  /** Revert the last Prompt -> Planet change. */
+  undo: () => promptPlanet.undo(),
   info() {
     const i = ctx.renderer.info;
     return { calls: i.render.calls, triangles: i.render.triangles, programs: i.programs?.length ?? 0, geometries: i.memory.geometries, textures: i.memory.textures };
   },
 };
-tp.ready = boot();
+const promptPlanet = new PromptPlanet(ctx, setPlanet);
+tp.ready = boot().then(() => {
+  if (mode === 'play') mountPromptPanel(promptPlanet);
+});
 (window as unknown as { __tp: typeof tp }).__tp = tp;
 export type ToolApi = typeof tp;

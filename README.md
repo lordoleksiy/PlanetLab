@@ -80,6 +80,22 @@ continents: { kind: 'random', count: 8, minRadius: 0.15, maxRadius: 0.5 } })` sw
 rebuilds the world. `node tools/planet-check.mjs --gpu` checks that the default planet is unchanged
 and that rebuilding frees all GPU memory.
 
+A spec can also carry a `climate` (temperature and moisture, each -1..1: snow line, dry and boggy
+ground) and `regions`: local edits that raise, dig or flatten a patch of ground or repaint it as meadow,
+forest, desert, snow, tundra, swamp or rock.
+
+### Prompt → Planet (dev server only)
+
+Under `pnpm dev` a panel in the bottom-left corner takes plain-language changes: "a new frozen world of
+islands", "a snowy mountain right here", "turn the hills into a desert", "make the whole planet hot and
+dry", "undo". Press Enter in the game to type. The dev server sends the request, the current spec and
+where you stand to Claude (`server/planetAgent.ts`), gets the next spec back and rebuilds the world.
+Edits to the same world keep you where you are. Undo (the button, Ctrl+Z or saying it) restores the
+previous spec without asking Claude.
+
+It needs Anthropic API credentials in the environment of `pnpm dev`: run `ant auth login`, or set
+`ANTHROPIC_API_KEY`. The static build has no server, so the panel there only says it is unavailable.
+
 ![The village square at dusk, windows lit, the lighthouse behind](media/village-dusk.jpg)
 
 ## How it was built
