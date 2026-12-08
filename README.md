@@ -84,17 +84,25 @@ A spec can also carry a `climate` (temperature and moisture, each -1..1: snow li
 ground) and `regions`: local edits that raise, dig or flatten a patch of ground or repaint it as meadow,
 forest, desert, snow, tundra, swamp or rock.
 
-### Prompt → Planet (dev server only)
+### Prompt → Planet
 
-Under `pnpm dev` a panel in the bottom-left corner takes plain-language changes: "a new frozen world of
-islands", "a snowy mountain right here", "turn the hills into a desert", "make the whole planet hot and
-dry", "undo". Press Enter in the game to type. The dev server sends the request, the current spec and
-where you stand to Claude (`server/planetAgent.ts`), gets the next spec back and rebuilds the world.
-Edits to the same world keep you where you are. Undo (the button, Ctrl+Z or saying it) restores the
-previous spec without asking Claude.
+A panel in the bottom-left corner takes plain-language changes: "a new frozen world of islands", "a snowy
+mountain right here", "turn the hills into a desert", "make the whole planet hot and dry", "undo". Press
+Enter in the game to type. The request, the current spec and where you stand go to a model, which
+returns the next spec, and the world is rebuilt from it. Edits to the same world keep you where you
+are. Undo (the button, Ctrl+Z or saying it) restores the previous spec without asking the model.
 
-It needs Anthropic API credentials in the environment of `pnpm dev`: run `ant auth login`, or set
-`ANTHROPIC_API_KEY`. The static build has no server, so the panel there only says it is unavailable.
+There are two ways to reach a model:
+
+- **Your own OpenRouter key (works on GitHub Pages).** Press **Key**, paste an OpenRouter key
+  (`sk-or-…`) and pick the model: Claude Haiku 5.5 (default) or GPT-6 Luna. The browser calls
+  openrouter.ai directly (`src/prompt/openRouter.ts`); the key is kept in this tab's session storage,
+  or in local storage if you tick "remember on this device", and is sent nowhere else. Give each player
+  their own key with a spending limit. One change costs well under a cent (about $0.0008 with Haiku,
+  $0.0003 with Luna, measured with `tools/model-eval.mjs`).
+- **The dev server.** With no key set, `pnpm dev` sends the request to Claude through
+  `server/planetAgent.ts`. That needs Anthropic API credentials in its environment: run
+  `ant auth login`, or set `ANTHROPIC_API_KEY`.
 
 ![The village square at dusk, windows lit, the lighthouse behind](media/village-dusk.jpg)
 
