@@ -10,7 +10,7 @@
 // colour and LOD all happen in the vertex shader of a patched MeshLambertMaterial (planet lighting,
 // receives the sun's shadow map). Grass and flowers never cast shadows.
 import * as THREE from 'three';
-import { disposeObjects, type Ctx, type System } from '../core/context';
+import { disposeObjects, releaseObjects, type Ctx, type Presenter } from '../core/context';
 import { applyPlanetLighting } from '../core/lighting';
 import { rng } from '../core/noise';
 import type { Planet } from '../core/planet';
@@ -615,51 +615,79 @@ function flowerGeometry(p: { pos: Float32Array; data: Float32Array; count: numbe
   return g;
 }
 
-export default function createGrass(ctx: Ctx): System {
-  const planet = ctx.planet;
-  const R = planet.radius;
-  const objects: THREE.Object3D[] = [];
-  const t0 = performance.now();
-  if (wantsDebugGround(ctx.mode) && onlyHas('grass')) {
-    objects.push(makeDebugGround(planet));
-    ctx.scene.add(objects[0]);
-  }
-  const t1 = performance.now();
-  const { hero, carpet, flowers, density } = place(planet);
-  const t2 = performance.now();
+export type GrassPlacement = ReturnType<typeof place>;
 
-  const add = (mesh: THREE.Mesh, name: string) => {
-    mesh.name = name;
-    mesh.frustumCulled = false;
-    mesh.receiveShadow = true;
-    mesh.castShadow = false;
-    ctx.scene.add(mesh);
-    objects.push(mesh);
-  };
+export interface GrassPresenter extends Presenter<{ grassPlacement: GrassPlacement }> {
+  readonly inputs: readonly ['grassPlacement'];
+}
+
+/**
+ * Presents the grass placement: hero and carpet tufts in culled tiles, and the flowers. The blade meshes
+ * and the materials do not depend on the planet; they are made once and kept across mounts.
+ */
+export default function createGrass(ctx: Ctx): GrassPresenter {
   const HERO_FAR = 125, CARPET_FAR = 36;
-  const heroChunks = chunkLayer(hero, bladeSet(HERO_BLADES, 3, 0.17, 11),
-    makeTuftMaterial('grass-hero', tuftMain({ thin0: 40, thin1: HERO_FAR, width: 0.05, stalk: 0.14 })), 'grass');
-  const carpetChunks = chunkLayer(carpet, bladeSet(CARPET_BLADES, 1, 0.3, 23),
-    makeTuftMaterial('grass-carpet', tuftMain({ thin0: 10, thin1: CARPET_FAR, width: 0.06, stalk: 0 })), 'grass-carpet');
-  for (const ch of [...heroChunks, ...carpetChunks]) {
-    add(ch.mesh, ch.mesh.name);
-    ch.mesh.frustumCulled = true;
-  }
-  add(new THREE.Mesh(flowerGeometry(flowers, R), makeFlowerMaterial()), 'flowers');
+  const heroBlades = bladeSet(HERO_BLADES, 3, 0.17, 11);
+  const carpetBlades = bladeSet(CARPET_BLADES, 1, 0.3, 23);
+  const heroMat = makeTuftMaterial('grass-hero', tuftMain({ thin0: 40, thin1: HERO_FAR, width: 0.05, stalk: 0.14 }));
+  const carpetMat = makeTuftMaterial('grass-carpet', tuftMain({ thin0: 10, thin1: CARPET_FAR, width: 0.06, stalk: 0 }));
+  const flowerMat = makeFlowerMaterial();
+  let objects: THREE.Object3D[] = [];
+  let debugGround: THREE.Object3D | null = null;
+  let heroChunks: Chunk[] = [];
+  let carpetChunks: Chunk[] = [];
+  let R = ctx.planet.radius;
 
-  floraStat('grass', {
-    heroTufts: hero.count, carpetTufts: carpet.count, flowers: flowers.count, density: +density.toFixed(2),
-    blades: hero.count * HERO_BLADES + carpet.count * CARPET_BLADES,
-    groundMs: Math.round(t1 - t0), placeMs: Math.round(t2 - t1),
-    chunks: heroChunks.length + carpetChunks.length,
-  });
   return {
+    inputs: ['grassPlacement'],
+    mount(c, { grassPlacement }) {
+      const planet = c.planet;
+      R = planet.radius;
+      const { hero, carpet, flowers, density } = grassPlacement;
+      const next: THREE.Object3D[] = [];
+      const add = (mesh: THREE.Mesh, name: string) => {
+        mesh.name = name;
+        mesh.frustumCulled = false;
+        mesh.receiveShadow = true;
+        mesh.castShadow = false;
+        next.push(mesh);
+      };
+      const hc = chunkLayer(hero, heroBlades, heroMat, 'grass');
+      const cc = chunkLayer(carpet, carpetBlades, carpetMat, 'grass-carpet');
+      for (const ch of [...hc, ...cc]) {
+        add(ch.mesh, ch.mesh.name);
+        ch.mesh.frustumCulled = true;
+      }
+      add(new THREE.Mesh(flowerGeometry(flowers, R), flowerMat), 'flowers');
+      // tool mode with ?only= and no terrain: a stand-in ground under the grass
+      const ground = wantsDebugGround(c.mode) && onlyHas('grass') ? makeDebugGround(planet) : null;
+
+      if (ground) c.scene.add(ground);
+      for (const o of next) c.scene.add(o);
+      releaseObjects(...objects);
+      if (debugGround) disposeObjects(debugGround);
+      objects = next;
+      debugGround = ground;
+      heroChunks = hc;
+      carpetChunks = cc;
+
+      floraStat('grass', {
+        heroTufts: hero.count, carpetTufts: carpet.count, flowers: flowers.count, density: +density.toFixed(2),
+        blades: hero.count * HERO_BLADES + carpet.count * CARPET_BLADES,
+        chunks: hc.length + cc.length,
+      });
+    },
     update(c) {
       cullChunks(heroChunks, c.camera.position, HERO_FAR, R);
       cullChunks(carpetChunks, c.camera.position, CARPET_FAR, R);
     },
     dispose() {
-      disposeObjects(...objects);
+      releaseObjects(...objects);
+      if (debugGround) disposeObjects(debugGround);
+      objects = [];
+      debugGround = null;
+      heroChunks = carpetChunks = [];
+      for (const m of [heroMat, carpetMat, flowerMat]) m.dispose();
     },
   };
 }

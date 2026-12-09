@@ -14,6 +14,8 @@ import { rng } from '../core/noise';
 import { ATMOS_GLSL, atmosUniforms, updateMoonDir } from '../sky/atmosphere';
 
 export const order = 50;
+/** Depends only on the planet's radius: an edit that keeps it does not rebuild this. */
+export const inputs = ['radius'];
 
 const NOISE_GLSL = /* glsl */ `
 float skyHash(vec3 p) { p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }

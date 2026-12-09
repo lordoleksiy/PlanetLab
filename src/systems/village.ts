@@ -8,10 +8,10 @@
 // The parts share one random stream, so with all three present the build is exactly the original one.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { disposeObjects, type Ctx, type System } from '../core/context';
-import { nightAt } from '../core/lighting';
+import { releaseObjects, type Ctx, type Presenter } from '../core/context';
+import { MAX_GLOWS, nightAt } from '../core/lighting';
 import { rng } from '../core/noise';
-import { tangentFrame, uprightQuaternion } from '../core/planet';
+import { tangentFrame, uprightQuaternion, type Planet } from '../core/planet';
 import { col, M, MeshBuilder, mixc, shade, type V3 } from '../village/builder';
 import { lighthouse, rowingBoat, windmill, windmillSails } from '../village/landmarks';
 import { beamMaterial, haloMaterial, smokeMaterial, villageMaterial } from '../village/materials';
@@ -22,11 +22,38 @@ import {
 
 export const order = 20;
 
+/** A world-space bounding circle (centre on the ground + radius) of a solid thing the player must not walk through. */
 export interface Collider { x: number; y: number; z: number; r: number }
 
-export interface VillageSystem extends System {
-  /** World-space bounding circles (centre on the ground + radius) of solid things the player must not walk through. */
-  getColliders(): Collider[];
+/** A warm night-time light pool the village asks for (ctx.registerGlow). */
+export interface GlowRequest { p: THREE.Vector3; r: number; c: THREE.Color; k: number }
+
+/**
+ * The generated village (the `villageLayout` layer): geometry, colliders and light pools, no scene objects.
+ * A pure function of the planet's features and heights; rebuilt whole.
+ */
+export interface VillageLayout {
+  colliders: Collider[];
+  /** At most MAX_GLOWS, in registration order. */
+  glows: GlowRequest[];
+  /** null when the planet has no village, lighthouse or windmill. */
+  parts: {
+    /** Houses, square, lighthouse, windmill body, pier...: one merged mesh. */
+    staticGeo: THREE.BufferGeometry;
+    triangles: number;
+    /** Windmill sails, turning about the pivot's local Z. */
+    sails: { geo: THREE.BufferGeometry; position: THREE.Vector3; quaternion: THREE.Quaternion } | null;
+    /** The moored boat, bobbing at `dir`. */
+    boat: { geo: THREE.BufferGeometry; dir: THREE.Vector3; q: THREE.Quaternion } | null;
+    /** Lighthouse beams (two cones) and the lamp halo quad. */
+    beacon: { beamGeo: THREE.BufferGeometry; beamLen: number; haloGeo: THREE.BufferGeometry; lamp: THREE.Vector3; quaternion: THREE.Quaternion } | null;
+    smokeGeo: THREE.BufferGeometry;
+    smokeSources: number;
+  } | null;
+}
+
+export interface VillagePresenter extends Presenter<{ villageLayout: VillageLayout }> {
+  readonly inputs: readonly ['villageLayout'];
 }
 
 const DEG = Math.PI / 180;
@@ -43,8 +70,8 @@ function bearingTo(from: THREE.Vector3, to: THREE.Vector3): number {
   return Math.atan2(d.dot(e), d.dot(n));
 }
 
-export default function createVillage(ctx: Ctx): VillageSystem {
-  const planet = ctx.planet;
+/** Generate the village for `planet` (the `villageLayout` layer). No scene, no ctx: runs in Node. */
+export function buildVillage(planet: Planet): VillageLayout {
   const R = planet.radius;
   const heightAt = (d: THREE.Vector3) => planet.heightAt(d);
   const offsetDir = (d: THREE.Vector3, e: number, n: number) => planet.offsetDir(d, e, n);
@@ -54,7 +81,7 @@ export default function createVillage(ctx: Ctx): VillageSystem {
   /** What the lighthouse and windmill face: the village, else the spawn point. */
   const home = V ?? planet.spawn;
   const colliders: Collider[] = [];
-  if (!V && !lighthouseDir && !windmillDir) return { getColliders: () => colliders };
+  if (!V && !lighthouseDir && !windmillDir) return { colliders, glows: [], parts: null };
 
   /** Matrix that stands a local frame on the planet at `dir`, origin `h` above sea level. */
   function frameAt(dir: THREE.Vector3, yaw: number, h: number): THREE.Matrix4 {
@@ -450,7 +477,7 @@ export default function createVillage(ctx: Ctx): VillageSystem {
   }
 
   // ------------------------------------------------------------------ windmill
-  const sailsPivot = new THREE.Object3D();
+  const sailsPivot = { position: new THREE.Vector3(), quaternion: new THREE.Quaternion() };
   if (windmillDir) {
     const dir = windmillDir.clone();
     const yaw = bearingTo(dir, home) + Math.PI;
@@ -538,51 +565,31 @@ export default function createVillage(ctx: Ctx): VillageSystem {
     rowingBoat(b, r, col(0x3f7f9e), col(0xf2ece0));
   }
 
-  // ------------------------------------------------------------------ build meshes
-  const mat = villageMaterial();
+  // ------------------------------------------------------------------ geometry (same build order as before the split)
   const staticGeo = b.build();
-  const staticMesh = new THREE.Mesh(staticGeo, mat);
-  staticMesh.castShadow = true;
-  staticMesh.receiveShadow = true;
-  staticMesh.name = 'village';
-  ctx.scene.add(staticMesh);
-  const tris = b.triangles;
-
-  const objects: THREE.Object3D[] = [staticMesh];
 
   // sails
-  let sails: THREE.Mesh | null = null;
+  let sails: NonNullable<VillageLayout['parts']>['sails'] = null;
   if (windmillDir) {
     const sb = new MeshBuilder();
     sb.variation = 0.04;
     windmillSails(sb, r);
-    sails = new THREE.Mesh(sb.build(), mat);
-    sails.castShadow = true;
-    sails.receiveShadow = true;
-    sailsPivot.add(sails);
-    ctx.scene.add(sailsPivot);
-    objects.push(sailsPivot);
+    sails = { geo: sb.build(), position: sailsPivot.position, quaternion: sailsPivot.quaternion };
   }
 
   // moored boat
-  let boat: { mesh: THREE.Mesh; dir: THREE.Vector3; q: THREE.Quaternion } | null = null;
+  let boat: NonNullable<VillageLayout['parts']>['boat'] = null;
   if (pier) {
     const bb = new MeshBuilder();
     bb.variation = 0.04;
     rowingBoat(bb, r, col(0xc0513d), col(0xf4efe4));
-    const mesh = new THREE.Mesh(bb.build(), mat);
-    mesh.castShadow = true;
-    mesh.receiveShadow = true;
-    ctx.scene.add(mesh);
-    objects.push(mesh);
     const dir = pier.pierAt(pier.s1 - 3.2, 2.3);
-    boat = { mesh, dir, q: uprightQuaternion(dir, pier.pierYaw + 0.12, new THREE.Quaternion()) };
+    boat = { geo: bb.build(), dir, q: uprightQuaternion(dir, pier.pierYaw + 0.12, new THREE.Quaternion()) };
   }
 
   // lighthouse beams: two opposite soft cones sweeping around the local up axis
-  let beacon: { beam: THREE.Mesh; beamMat: THREE.ShaderMaterial; halo: THREE.Mesh } | null = null;
+  let beacon: NonNullable<VillageLayout['parts']>['beacon'] = null;
   if (lighthouseDir) {
-    const beamMat = beamMaterial();
     // bounding cones (generous: the visible beam is the Gaussian inside them)
     const BEAM_LEN = 55, TILT = 0.03;
     const beamGeos = [1, -1].map((side) => {
@@ -598,25 +605,9 @@ export default function createVillage(ctx: Ctx): VillageSystem {
       g.deleteAttribute('normal');
       return g;
     });
-    const beamMerged = mergeGeometries(beamGeos)!;
-    beamMat.uniforms.uLen.value = BEAM_LEN;
-    const beamPivot = new THREE.Object3D();
-    beamPivot.position.copy(lampWorld);
-    beamPivot.quaternion.copy(lhQuat);
-    const beam = new THREE.Mesh(beamMerged, beamMat);
-    beam.frustumCulled = false;
-    beam.renderOrder = 10;
-    beamPivot.add(beam);
-    ctx.scene.add(beamPivot);
-
-    const halo = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), haloMaterial(new THREE.Color(1.0, 0.8, 0.5).multiplyScalar(2.2), 2.4));
-    halo.position.copy(lampWorld);
-    halo.frustumCulled = false;
-    halo.renderOrder = 11;
-    ctx.scene.add(halo);
-    // the halo quad sits in front of the lantern glass: push it toward the camera in update()
-    objects.push(beamPivot, halo);
-    beacon = { beam, beamMat, halo };
+    const beamGeo = mergeGeometries(beamGeos)!;
+    for (const g of beamGeos) g.dispose();
+    beacon = { beamGeo, beamLen: BEAM_LEN, haloGeo: new THREE.PlaneGeometry(2, 2), lamp: lampWorld, quaternion: lhQuat };
   }
 
   // chimney smoke
@@ -653,51 +644,143 @@ export default function createVillage(ctx: Ctx): VillageSystem {
   smokeGeo.setAttribute('aSeed', new THREE.BufferAttribute(sSeed, 1));
   smokeGeo.setAttribute('uv', new THREE.BufferAttribute(sUv, 2));
   smokeGeo.setIndex(sIdx);
-  const smoke = new THREE.Mesh(smokeGeo, smokeMaterial());
-  smoke.frustumCulled = false;
-  smoke.renderOrder = 5;
-  ctx.scene.add(smoke);
-  objects.push(smoke);
 
-  // ------------------------------------------------------------------ light pools (all 12 slots)
-  for (const g of glows.slice(0, 12)) ctx.registerGlow(g.p, g.r, g.c, g.k);
-
-  if (new URLSearchParams(location.search).has('debug'))
-    console.log('[village]', { triangles: tris, glows: glows.length, colliders: colliders.length, smoke: smokeSources.length });
-
-  const _v = new THREE.Vector3();
-  const _q = new THREE.Quaternion();
-  const _e = new THREE.Euler();
   return {
-    getColliders: () => colliders,
-    dispose() {
-      disposeObjects(...objects);
+    colliders,
+    glows: glows.slice(0, MAX_GLOWS),
+    parts: { staticGeo, triangles: b.triangles, sails, boat, beacon, smokeGeo, smokeSources: smokeSources.length },
+  };
+}
+
+/**
+ * Presents a VillageLayout. The materials are made once and kept for the presenter's life, so a remount
+ * (a new layout) uploads new geometry and compiles nothing. Owns the village's glow slots: it clears and
+ * re-registers them on every mount, and only then.
+ */
+export default function createVillage(ctx: Ctx): VillagePresenter {
+  const mat = villageMaterial();
+  const beamMat = beamMaterial();
+  const haloMat = haloMaterial(new THREE.Color(1.0, 0.8, 0.5).multiplyScalar(2.2), 2.4);
+  const smokeMat = smokeMaterial();
+  const debug = new URLSearchParams(location.search).has('debug');
+
+  /** What one mount put in the scene, with its per-frame animation. */
+  interface Shown {
+    objects: THREE.Object3D[];
+    update(ctx: Ctx): void;
+  }
+  let shown: Shown | null = null;
+
+  function show(layout: VillageLayout): Shown {
+    const objects: THREE.Object3D[] = [];
+    const parts = layout.parts;
+    if (!parts) return { objects, update() {} };
+    // scene order (and names) as before the split: tools/lib/world-arrays.mjs keys the village arrays by it
+    const staticMesh = new THREE.Mesh(parts.staticGeo, mat);
+    staticMesh.castShadow = true;
+    staticMesh.receiveShadow = true;
+    staticMesh.name = 'village';
+    objects.push(staticMesh);
+
+    let sails: THREE.Mesh | null = null;
+    if (parts.sails) {
+      const pivot = new THREE.Object3D();
+      pivot.position.copy(parts.sails.position);
+      pivot.quaternion.copy(parts.sails.quaternion);
+      sails = new THREE.Mesh(parts.sails.geo, mat);
+      sails.castShadow = true;
+      sails.receiveShadow = true;
+      pivot.add(sails);
+      objects.push(pivot);
+    }
+
+    let boat: { mesh: THREE.Mesh; dir: THREE.Vector3; q: THREE.Quaternion } | null = null;
+    if (parts.boat) {
+      const mesh = new THREE.Mesh(parts.boat.geo, mat);
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+      objects.push(mesh);
+      boat = { mesh, dir: parts.boat.dir, q: parts.boat.q };
+    }
+
+    let beacon: { beam: THREE.Mesh; halo: THREE.Mesh; lamp: THREE.Vector3 } | null = null;
+    if (parts.beacon) {
+      const { beamGeo, beamLen, haloGeo, lamp, quaternion } = parts.beacon;
+      beamMat.uniforms.uLen.value = beamLen;
+      const beamPivot = new THREE.Object3D();
+      beamPivot.position.copy(lamp);
+      beamPivot.quaternion.copy(quaternion);
+      const beam = new THREE.Mesh(beamGeo, beamMat);
+      beam.frustumCulled = false;
+      beam.renderOrder = 10;
+      beamPivot.add(beam);
+      const halo = new THREE.Mesh(haloGeo, haloMat);
+      halo.position.copy(lamp);
+      halo.frustumCulled = false;
+      halo.renderOrder = 11;
+      // the halo quad sits in front of the lantern glass: push it toward the camera in update()
+      objects.push(beamPivot, halo);
+      beacon = { beam, halo, lamp };
+    }
+
+    const smoke = new THREE.Mesh(parts.smokeGeo, smokeMat);
+    smoke.frustumCulled = false;
+    smoke.renderOrder = 5;
+    objects.push(smoke);
+
+    if (debug) console.log('[village]', { triangles: parts.triangles, glows: layout.glows.length, colliders: layout.colliders.length, smoke: parts.smokeSources });
+
+    const R = ctx.planet.radius;
+    const _v = new THREE.Vector3();
+    const _q = new THREE.Quaternion();
+    const _e = new THREE.Euler();
+    return {
+      objects,
+      update(ctx) {
+        const t = ctx.time;
+        // sails: one full turn every 8 s
+        if (sails) sails.rotation.z = -t * ((Math.PI * 2) / 8);
+        // boat bob / roll / pitch
+        if (boat) {
+          const bob = 0.05 * Math.sin(t * 1.3) + 0.025 * Math.sin(t * 2.1 + 1.0);
+          boat.mesh.position.copy(boat.dir).multiplyScalar(R - 0.02 + bob);
+          _e.set(0.035 * Math.sin(t * 1.1 + 0.4), 0.03 * Math.sin(t * 0.37), 0.06 * Math.sin(t * 0.9 + 1.7));
+          boat.mesh.quaternion.copy(boat.q).multiply(_q.setFromEuler(_e));
+        }
+        // lighthouse
+        if (beacon) {
+          const { beam, halo, lamp } = beacon;
+          const night = nightAt(lamp, ctx.sunDir);
+          beam.rotation.y = t * ((Math.PI * 2) / 10);
+          beam.visible = night > 0.001;
+          beamMat.uniforms.uNight.value = night;
+          haloMat.uniforms.uNight.value = night;
+          halo.visible = night > 0.001;
+          _v.copy(ctx.camera.position).sub(lamp);
+          const d = _v.length();
+          halo.position.copy(lamp).addScaledVector(_v, Math.min(1.2, d * 0.5) / Math.max(d, 1e-3));
+        }
+      },
+    };
+  }
+
+  return {
+    inputs: ['villageLayout'],
+    mount(c, { villageLayout }) {
+      const next = show(villageLayout);
+      for (const o of next.objects) c.scene.add(o);
+      if (shown) releaseObjects(...shown.objects); // geometry only: the materials stay
+      shown = next;
+      c.clearGlows();
+      for (const g of villageLayout.glows) c.registerGlow(g.p, g.r, g.c, g.k);
     },
-    update(ctx) {
-      const t = ctx.time;
-      // sails: one full turn every 8 s
-      if (sails) sails.rotation.z = -t * ((Math.PI * 2) / 8);
-      // boat bob / roll / pitch
-      if (boat) {
-        const bob = 0.05 * Math.sin(t * 1.3) + 0.025 * Math.sin(t * 2.1 + 1.0);
-        boat.mesh.position.copy(boat.dir).multiplyScalar(R - 0.02 + bob);
-        _e.set(0.035 * Math.sin(t * 1.1 + 0.4), 0.03 * Math.sin(t * 0.37), 0.06 * Math.sin(t * 0.9 + 1.7));
-        boat.mesh.quaternion.copy(boat.q).multiply(_q.setFromEuler(_e));
-      }
-      // lighthouse
-      if (beacon) {
-        const { beam, beamMat, halo } = beacon;
-        const night = nightAt(lampWorld, ctx.sunDir);
-        beam.rotation.y = t * ((Math.PI * 2) / 10);
-        beam.visible = night > 0.001;
-        beamMat.uniforms.uNight.value = night;
-        const hm = halo.material as THREE.ShaderMaterial;
-        hm.uniforms.uNight.value = night;
-        halo.visible = night > 0.001;
-        _v.copy(ctx.camera.position).sub(lampWorld);
-        const d = _v.length();
-        halo.position.copy(lampWorld).addScaledVector(_v, Math.min(1.2, d * 0.5) / Math.max(d, 1e-3));
-      }
+    update(c) {
+      shown?.update(c);
+    },
+    dispose() {
+      if (shown) releaseObjects(...shown.objects);
+      shown = null;
+      for (const m of [mat, beamMat, haloMat, smokeMat]) m.dispose();
     },
   };
 }

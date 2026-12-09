@@ -391,9 +391,23 @@ export class Planet {
     return (this._heightTex ??= makeHeightTexture(this.grid));
   }
 
-  /** Free GPU resources the planet owns. The CPU-side terrain functions keep working. */
-  dispose(): void {
-    this._heightTex?.dispose();
+  /**
+   * Use `from`'s baked grid and height texture instead of baking them again. Valid only when the two
+   * planets have the same heights everywhere (an edit whose ChangeSet height domain is empty). `from` is
+   * not changed: the planets share both, and dispose(except) leaves the texture alone while the other holds it.
+   */
+  shareGrid(from: Planet): void {
+    if (from.spec.gridN !== this.spec.gridN || from.radius !== this.radius) throw new Error('shareGrid: the planets differ in gridN or radius');
+    this._grid = from.grid;
+    this._heightTex = from.heightTexture;
+  }
+
+  /**
+   * Free GPU resources the planet owns. The CPU-side terrain functions keep working. `except`: the planet
+   * that replaces this one; a height texture shared with it (shareGrid) is left to it.
+   */
+  dispose(except?: Planet): void {
+    if (this._heightTex && this._heightTex !== except?._heightTex) this._heightTex.dispose();
     this._heightTex = null;
   }
 }

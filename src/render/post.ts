@@ -220,6 +220,7 @@ export function createPost(ctx: Ctx): Post {
 
   const u = fin.uniforms;
   const post: Post = {
+    target: scene,
     render(c: Ctx) {
       const prevAuto = renderer.autoClear;
       renderer.autoClear = true;

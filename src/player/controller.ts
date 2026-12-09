@@ -7,6 +7,7 @@
 //
 // This is the one place in the game that accumulates state with dt (allowed by the brief).
 import * as THREE from 'three';
+import type { Circle } from '../core/query';
 import { tangentFrame, type Planet } from '../core/planet';
 
 export const EYE = 1.7;
@@ -35,12 +36,7 @@ export interface MoveInput {
   jump: boolean;
 }
 
-export interface Circle {
-  p: THREE.Vector3;
-  r: number;
-  /** top height above its base */
-  h: number;
-}
+export type { Circle } from '../core/query';
 
 export type Surface = 'grass' | 'sand' | 'water' | 'rock';
 

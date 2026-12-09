@@ -2,7 +2,7 @@
 // Depth comes from a baked height atlas of heightAt() (src/terrain/grid.ts) sampled with a cubic
 // B-spline, so shoreline foam and the shallow-water fade are smooth curves, not polygons.
 import * as THREE from 'three';
-import { disposeObjects, type Ctx, type System } from '../core/context';
+import { releaseObjects, type Ctx, type Presenter } from '../core/context';
 import { PLANET_GLSL, planetUniforms } from '../core/lighting';
 import type { Planet } from '../core/planet';
 import { GRID_PAD, heightTexGlsl } from '../terrain/grid';
@@ -13,11 +13,6 @@ export const order = -9;
 
 /** Ocean cells per cube face edge: half the terrain grid's (96 -> ~1 unit spacing at the default 192). */
 const oceanN = (gridN: number) => gridN / 2;
-
-export interface OceanSystem extends System {
-  mesh: THREE.Mesh;
-  material: THREE.ShaderMaterial;
-}
 
 // Long swells: shared by vertex (displacement) and fragment (normal). World-space plane waves;
 // amplitude total <= 0.12 so the sea never floods the beach.
@@ -227,7 +222,8 @@ void main() {
 }
 `;
 
-export function buildOceanGeometry(planet: Planet): THREE.BufferGeometry {
+/** The ocean's vertex and index arrays for `planet` (the `ocean` layer): no THREE objects. */
+export function buildOceanArrays(planet: Planet): { pos: Float32Array; nrm: Float32Array; idx: Uint32Array } {
   const R = planet.radius;
   const { heights, dirs, gidx, n: GRID_N } = planet.grid;
   const OCEAN_N = oceanN(GRID_N);
@@ -267,45 +263,77 @@ export function buildOceanGeometry(planet: Planet): THREE.BufferGeometry {
       }
     }
   }
+  return { pos, nrm, idx: new Uint32Array(idx) };
+}
+
+export type OceanArrays = ReturnType<typeof buildOceanArrays>;
+
+/** The ocean geometry for arrays of a planet of radius R. */
+export function oceanGeometry({ pos, nrm, idx }: OceanArrays, R: number): THREE.BufferGeometry {
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
   geo.setAttribute('normal', new THREE.BufferAttribute(nrm, 3));
-  geo.setIndex(new THREE.BufferAttribute(new Uint32Array(idx), 1));
+  geo.setIndex(new THREE.BufferAttribute(idx, 1));
   geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(), R + 1);
   return geo;
 }
 
-export default function createOcean(ctx: Ctx): OceanSystem {
-  const planet = ctx.planet;
-  const geo = buildOceanGeometry(planet);
-  const uniforms = {
-    ...THREE.UniformsUtils.clone(THREE.UniformsLib.lights),
-    ...planetUniforms,
-    ...atmosUniforms,
-    uHeightTex: { value: planet.heightTexture },
-  };
-  const material = new THREE.ShaderMaterial({
-    name: 'ocean',
-    uniforms,
-    vertexShader: vert(planet.radius, planet.grid.n),
-    fragmentShader: frag(planet.radius, planet.grid.n),
-    lights: true,
-    transparent: true,
-    depthWrite: true,
-    fog: false,
-  });
-  const mesh = new THREE.Mesh(geo, material);
-  mesh.name = 'ocean';
-  mesh.receiveShadow = true;
-  mesh.castShadow = false;
-  mesh.matrixAutoUpdate = false;
-  mesh.updateMatrix();
-  ctx.scene.add(mesh);
+/** buildOceanArrays as a geometry (tools/lib/world-arrays.mjs). */
+export const buildOceanGeometry = (planet: Planet) => oceanGeometry(buildOceanArrays(planet), planet.radius);
+
+
+export interface OceanPresenter extends Presenter<{ ocean: OceanArrays }> {
+  readonly inputs: readonly ['ocean'];
+}
+
+/**
+ * Presents the ocean arrays. The water shader's source depends on the radius and the grid size only, so
+ * its material is kept across mounts while those stay; the height atlas uniform follows the live planet.
+ */
+export default function createOcean(ctx: Ctx): OceanPresenter {
+  let material: THREE.ShaderMaterial | null = null;
+  let materialKey = '';
+  let mesh: THREE.Mesh | null = null;
   return {
-    mesh,
-    material,
+    inputs: ['ocean'],
+    mount(c, { ocean }) {
+      const planet = c.planet;
+      const key = `${planet.radius}:${planet.grid.n}`;
+      const old = material;
+      if (!material || key !== materialKey) {
+        material = new THREE.ShaderMaterial({
+          name: 'ocean',
+          uniforms: {
+            ...THREE.UniformsUtils.clone(THREE.UniformsLib.lights),
+            ...planetUniforms,
+            ...atmosUniforms,
+            uHeightTex: { value: planet.heightTexture },
+          },
+          vertexShader: vert(planet.radius, planet.grid.n),
+          fragmentShader: frag(planet.radius, planet.grid.n),
+          lights: true,
+          transparent: true,
+          depthWrite: true,
+          fog: false,
+        });
+        materialKey = key;
+      }
+      material.uniforms.uHeightTex.value = planet.heightTexture; // the texture belongs to the planet
+      const next = new THREE.Mesh(oceanGeometry(ocean, planet.radius), material);
+      next.name = 'ocean';
+      next.receiveShadow = true;
+      next.castShadow = false;
+      next.matrixAutoUpdate = false;
+      next.updateMatrix();
+      c.scene.add(next);
+      if (mesh) releaseObjects(mesh);
+      if (old && old !== material) old.dispose();
+      mesh = next;
+    },
     dispose() {
-      disposeObjects(mesh); // the height texture belongs to the planet
+      if (mesh) releaseObjects(mesh);
+      material?.dispose();
+      mesh = material = null;
     },
   };
 }

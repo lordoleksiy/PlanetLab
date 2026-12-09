@@ -1,7 +1,7 @@
 // The planet's ground: one cube-sphere mesh (~0.5 unit vertex spacing on land) built from heightAt(),
 // with per-vertex biome weights and a hand-painted look done in a MeshStandardMaterial patch.
 import * as THREE from 'three';
-import { disposeObjects, type Ctx, type System } from '../core/context';
+import { releaseObjects, type Ctx, type Presenter } from '../core/context';
 import { applyPlanetLighting } from '../core/lighting';
 import type { Planet } from '../core/planet';
 import { GRID_PAD } from '../terrain/grid';
@@ -16,12 +16,6 @@ const CASTER_MIN_H = -1.2;
 export const SHADOW_LAYER = 1;
 /** Distance (world units) of the neighbours used for the cavity (hollow / ridge) estimate. */
 const CAV_DIST = 2.5;
-
-export interface TerrainSystem extends System {
-  mesh: THREE.Mesh;
-  /** Bake time in ms (grid + attributes). */
-  buildMs: number;
-}
 
 /** Fragment helpers for a planet of radius R with `paths` dirt paths (src/flora/paths.ts). */
 const terrainFragFuncs = (R: number, paths: number, covers: boolean) => /* glsl */ `
@@ -372,37 +366,31 @@ export function buildTerrainArrays(planet: Planet) {
   return { pos, nrm, biome, cover, extra, idx, cidx, ni, nc };
 }
 
-export default function createTerrain(ctx: Ctx): TerrainSystem {
-  const t0 = performance.now();
-  const planet = ctx.planet;
+export type TerrainArrays = ReturnType<typeof buildTerrainArrays>;
+
+interface TerrainMaterial {
+  mat: THREE.MeshStandardMaterial;
+  uniforms: Record<string, THREE.IUniform>;
+}
+
+/** The shader variant a planet needs: everything that changes the terrain's GLSL source. */
+const variantKey = (planet: Planet, covers: boolean) =>
+  `tp-terrain-v1:${planet.radius}:${planetPaths(planet).length}:${planet.village ? 1 : 0}${covers ? ':covers' : ''}`;
+
+/** A terrain material for `planet`'s shader variant (`covers` chooses the cover variant). */
+function makeTerrainMaterial(planet: Planet, covers: boolean): TerrainMaterial {
   const R = planet.radius;
-  const grid = planet.grid;
-  const tGrid = performance.now() - t0;
-  const covers = planet.hasCovers;
-  const { pos, nrm, biome, cover, extra, idx, cidx, ni, nc } = buildTerrainArrays(planet);
-
-  const geo = new THREE.BufferGeometry();
-  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-  geo.setAttribute('normal', new THREE.BufferAttribute(nrm, 3));
-  geo.setAttribute('aBiome', new THREE.BufferAttribute(biome, 4, true));
-  geo.setAttribute('aExtra', new THREE.BufferAttribute(extra, 2));
-  if (cover) geo.setAttribute('aCover', new THREE.BufferAttribute(cover, 4, true));
-  geo.setIndex(new THREE.BufferAttribute(idx, 1));
-  geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(), R + Math.max(12, grid.maxHeight + 2));
-
   const paths = planetPaths(planet);
-  const uniforms: Record<string, THREE.IUniform> = {
-    uVillage: { value: planet.village?.dir.clone() ?? new THREE.Vector3() },
-  };
+  const uniforms: Record<string, THREE.IUniform> = { uVillage: { value: new THREE.Vector3() } };
   if (paths.length) {
-    uniforms.uPathA = { value: paths.map((p) => p.a) };
-    uniforms.uPathN = { value: paths.map((p) => p.n.clone()) };
-    uniforms.uPathL = { value: paths.map((p) => p.L) };
+    uniforms.uPathA = { value: [] };
+    uniforms.uPathN = { value: [] };
+    uniforms.uPathL = { value: [] };
   }
-
+  const hasVillage = !!planet.village;
   const mat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1, metalness: 0 });
   applyPlanetLighting(mat, {
-    key: `tp-terrain-v1:${R}:${paths.length}:${planet.village ? 1 : 0}${covers ? ':covers' : ''}`,
+    key: variantKey(planet, covers),
     uniforms,
     patch: (shader) => {
       shader.vertexShader = shader.vertexShader
@@ -426,7 +414,7 @@ vWN = normalize(mat3(modelMatrix) * normal);`,
         );
       shader.fragmentShader = shader.fragmentShader
         .replace('void main() {', `${terrainFragFuncs(R, paths.length, covers)}\nvoid main() {`)
-        .replace('#include <color_fragment>', terrainColor(!!planet.village, covers))
+        .replace('#include <color_fragment>', terrainColor(hasVillage, covers))
         .replace(
           '#include <roughnessmap_fragment>',
           `#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.42, tpWet);${covers ? '\nroughnessFactor = mix(roughnessFactor, 0.3, wetW);\nroughnessFactor = mix(roughnessFactor, 0.75, snowW);' : ''}`,
@@ -435,41 +423,126 @@ vWN = normalize(mat3(modelMatrix) * normal);`,
         .replace('#include <aomap_fragment>', TERRAIN_CAUSTICS);
     },
   });
+  return { mat, uniforms };
+}
 
-  const mesh = new THREE.Mesh(geo, mat);
-  mesh.name = 'terrain';
-  mesh.castShadow = false; // the caster below does it, without the seabed
-  mesh.receiveShadow = true;
-  mesh.matrixAutoUpdate = false;
-  mesh.updateMatrix();
-  ctx.scene.add(mesh);
-
-  // Shadow caster: same vertices, land cells only, on layer 1 so only the sun's shadow camera sees it.
-  // (Seabed triangles would double the shadow pass for shadows nobody can see.)
-  const cgeo = new THREE.BufferGeometry();
-  cgeo.setAttribute('position', geo.getAttribute('position'));
-  cgeo.setAttribute('normal', geo.getAttribute('normal'));
-  cgeo.setIndex(new THREE.BufferAttribute(cidx.slice(0, nc), 1));
-  cgeo.boundingSphere = geo.boundingSphere.clone();
-  const caster = new THREE.Mesh(cgeo, new THREE.MeshBasicMaterial({ colorWrite: false }));
-  caster.name = 'terrain-shadow-caster';
-  caster.castShadow = true;
-  caster.receiveShadow = false;
-  caster.layers.set(SHADOW_LAYER);
-  caster.matrixAutoUpdate = false;
-  caster.updateMatrix();
-  ctx.scene.add(caster);
-  ctx.sun.shadow.camera.layers.enable(SHADOW_LAYER);
-
-  const buildMs = performance.now() - t0;
-  if (new URLSearchParams(location.search).has('debug')) {
-    console.log(`[terrain] grid ${tGrid.toFixed(0)} ms, total ${buildMs.toFixed(0)} ms, ${ni / 3} tris, caster ${nc / 3}`);
+/** Point a terrain material's uniforms at `planet` (same variant, possibly other feature directions). */
+function bindTerrainMaterial(m: TerrainMaterial, planet: Planet): void {
+  m.uniforms.uVillage.value.copy(planet.village?.dir ?? new THREE.Vector3());
+  const paths = planetPaths(planet);
+  if (paths.length) {
+    m.uniforms.uPathA.value = paths.map((p) => p.a);
+    m.uniforms.uPathN.value = paths.map((p) => p.n.clone());
+    m.uniforms.uPathL.value = paths.map((p) => p.L);
   }
-  return {
-    mesh,
-    buildMs,
+}
+
+export interface TerrainPresenter extends Presenter<{ terrain: TerrainArrays }> {
+  readonly inputs: readonly ['terrain'];
+  /** The live terrain mesh (null before the first mount). */
+  readonly mesh: THREE.Mesh | null;
+  /** Compile the cover variant for the live planet ahead of its first use (the first covers prompt). */
+  precompile(ctx: Ctx): Promise<void>;
+}
+
+/**
+ * Presents the terrain arrays: the ground mesh and its land-only shadow caster. Materials are kept per
+ * shader variant for the presenter's life, so going back and forth between variants (covers on and off,
+ * undo) compiles each variant once.
+ */
+export default function createTerrain(ctx: Ctx): TerrainPresenter {
+  const materials = new Map<string, TerrainMaterial>();
+  const casterMat = new THREE.MeshBasicMaterial({ colorWrite: false });
+  let shown: THREE.Mesh[] = [];
+  const debug = new URLSearchParams(location.search).has('debug');
+
+  const materialFor = (planet: Planet, covers: boolean) => {
+    const key = variantKey(planet, covers);
+    let m = materials.get(key);
+    if (!m) materials.set(key, (m = makeTerrainMaterial(planet, covers)));
+    bindTerrainMaterial(m, planet);
+    return m.mat;
+  };
+
+  const presenter: TerrainPresenter = {
+    inputs: ['terrain'],
+    mesh: null,
+    mount(c, { terrain }) {
+      const t0 = performance.now();
+      const planet = c.planet;
+      const R = planet.radius;
+      const { pos, nrm, biome, cover, extra, idx, cidx, ni, nc } = terrain;
+
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+      geo.setAttribute('normal', new THREE.BufferAttribute(nrm, 3));
+      geo.setAttribute('aBiome', new THREE.BufferAttribute(biome, 4, true));
+      geo.setAttribute('aExtra', new THREE.BufferAttribute(extra, 2));
+      if (cover) geo.setAttribute('aCover', new THREE.BufferAttribute(cover, 4, true));
+      geo.setIndex(new THREE.BufferAttribute(idx, 1));
+      geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(), R + Math.max(12, planet.grid.maxHeight + 2));
+
+      const mesh = new THREE.Mesh(geo, materialFor(planet, !!cover));
+      mesh.name = 'terrain';
+      mesh.castShadow = false; // the caster below does it, without the seabed
+      mesh.receiveShadow = true;
+      mesh.matrixAutoUpdate = false;
+      mesh.updateMatrix();
+
+      // Shadow caster: same vertices, land cells only, on layer 1 so only the sun's shadow camera sees it.
+      // (Seabed triangles would double the shadow pass for shadows nobody can see.)
+      const cgeo = new THREE.BufferGeometry();
+      cgeo.setAttribute('position', geo.getAttribute('position'));
+      cgeo.setAttribute('normal', geo.getAttribute('normal'));
+      cgeo.setIndex(new THREE.BufferAttribute(cidx.slice(0, nc), 1));
+      cgeo.boundingSphere = geo.boundingSphere.clone();
+      const caster = new THREE.Mesh(cgeo, casterMat);
+      caster.name = 'terrain-shadow-caster';
+      caster.castShadow = true;
+      caster.receiveShadow = false;
+      caster.layers.set(SHADOW_LAYER);
+      caster.matrixAutoUpdate = false;
+      caster.updateMatrix();
+
+      c.scene.add(mesh, caster);
+      c.sun.shadow.camera.layers.enable(SHADOW_LAYER);
+      releaseObjects(...shown);
+      shown = [mesh, caster];
+      // keep the variants of this planet's shape (with and without covers); others wait for a full edit back
+      const keep = [variantKey(planet, false), variantKey(planet, true)];
+      for (const [key, m] of materials) {
+        if (keep.includes(key)) continue;
+        m.mat.dispose();
+        materials.delete(key);
+      }
+      (presenter as { mesh: THREE.Mesh | null }).mesh = mesh;
+      if (debug) console.log(`[terrain] mount ${(performance.now() - t0).toFixed(0)} ms, ${ni / 3} tris, caster ${nc / 3}`);
+    },
+    async precompile(c) {
+      const planet = c.planet;
+      if (materials.has(variantKey(planet, true))) return;
+      // a hidden stand-in with the terrain's attributes, compiled against the live scene's lights
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(9), 3));
+      g.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(9), 3));
+      g.setAttribute('aBiome', new THREE.BufferAttribute(new Uint8Array(12), 4, true));
+      g.setAttribute('aExtra', new THREE.BufferAttribute(new Float32Array(6), 2));
+      g.setAttribute('aCover', new THREE.BufferAttribute(new Uint8Array(12), 4, true));
+      const stand = new THREE.Mesh(g, materialFor(planet, true));
+      stand.receiveShadow = true; // shadow receiving is part of the program
+      try {
+        await c.precompile(stand);
+      } finally {
+        g.dispose();
+      }
+    },
     dispose() {
-      disposeObjects(mesh, caster);
+      releaseObjects(...shown);
+      shown = [];
+      for (const m of materials.values()) m.mat.dispose();
+      materials.clear();
+      casterMat.dispose();
     },
   };
+  return presenter;
 }

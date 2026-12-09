@@ -20,26 +20,31 @@ export function checkSpecs(DEFAULT_SPEC) {
 /** Colliders as a Float64Array of x, y, z, r (they are JS numbers in the game). */
 const colliderArray = (list) => Float64Array.from(list.flatMap((c) => [c.x, c.y, c.z, c.r]));
 
+/** Build `spec` from scratch (World.generate, every layer) and collect its arrays. */
 export async function worldArrays(load, spec) {
-  const { Planet } = await load('/src/core/planet.ts');
-  const { buildTerrainArrays } = await load('/src/systems/terrain.ts');
-  const { buildOceanGeometry } = await load('/src/systems/ocean.ts');
-  const { place } = await load('/src/systems/grass.ts');
-  const { placeAll } = await load('/src/systems/forest.ts');
+  const { World } = await load('/src/core/world.ts');
+  const world = World.generate(spec);
+  const arrays = await arraysOf(load, world);
+  world.planet.dispose();
+  return { arrays, ms: layerMs(world) };
+}
+
+/** Per-layer build ms of a world (carried layers count 0), under the names of the phase 0 tables. */
+export function layerMs(world) {
+  const names = { heightGrid: 'grid', villageLayout: 'village', grassPlacement: 'grass', forestPlacement: 'forest' };
+  return Object.fromEntries(world.log.map((l) => [names[l.id] ?? l.id, l.action === 'build' ? Math.round(l.ms) : 0]));
+}
+
+/**
+ * The arrays of a generated World (from scratch or from an edit), copied. Village geometry is collected
+ * the way the game shows it: the village presenter mounted into a scene of its own.
+ */
+export async function arraysOf(load, world) {
   const { default: createVillage } = await load('/src/systems/village.ts');
-
   const out = {};
-  const ms = {};
-  const time = (key, fn) => {
-    const t = performance.now();
-    const r = fn();
-    ms[key] = Math.round(performance.now() - t);
-    return r;
-  };
-  const planet = time('planet', () => new Planet(spec));
-  out['grid.heights'] = planet.grid.heights;
+  out['grid.heights'] = world.get('heightGrid').heights;
 
-  const t = time('terrain', () => buildTerrainArrays(planet));
+  const t = world.get('terrain');
   out['terrain.position'] = t.pos;
   out['terrain.normal'] = t.nrm;
   out['terrain.aBiome'] = t.biome;
@@ -48,11 +53,9 @@ export async function worldArrays(load, spec) {
   out['terrain.index'] = t.idx;
   out['terrain.casterIndex'] = t.cidx.slice(0, t.nc);
 
-  const ocean = time('ocean', () => buildOceanGeometry(planet));
-  out['ocean.index'] = ocean.index.array;
-  ocean.dispose();
+  out['ocean.index'] = world.get('ocean').idx;
 
-  const g = time('grass', () => place(planet));
+  const g = world.get('grassPlacement');
   out['grass.hero.pos'] = g.hero.pos.subarray(0, g.hero.count * 4);
   out['grass.hero.bio'] = g.hero.bio.subarray(0, g.hero.count * 4);
   out['grass.carpet.pos'] = g.carpet.pos.subarray(0, g.carpet.count * 4);
@@ -60,11 +63,11 @@ export async function worldArrays(load, spec) {
   out['grass.flowers.pos'] = g.flowers.pos.subarray(0, g.flowers.count * 4);
   out['grass.flowers.data'] = g.flowers.data.subarray(0, g.flowers.count * 4);
 
-  // the village on a context that has only what createVillage touches while building
+  const layout = world.get('villageLayout');
+  out['village.colliders'] = colliderArray(layout.colliders);
   const scene = new THREE.Scene();
-  const village = time('village', () => createVillage({ planet, scene, registerGlow: () => 0 }));
-  const colliders = village.getColliders();
-  out['village.colliders'] = colliderArray(colliders);
+  const fake = { planet: world.planet, scene, registerGlow: () => 0, clearGlows() {} };
+  createVillage(fake).mount(fake, { villageLayout: layout });
   let m = 0;
   scene.traverse((o) => {
     if (!o.isMesh) return;
@@ -73,8 +76,7 @@ export async function worldArrays(load, spec) {
     if (o.geometry.index) out[`${key}.index`] = o.geometry.index.array;
   });
 
-  // forest: same colliders as in the game (createForest takes a copy of the village's list)
-  const f = time('forest', () => placeAll(planet, colliders.slice()));
+  const f = world.get('forestPlacement');
   const mx = new THREE.Matrix4();
   const forestSets = { ...Object.fromEntries(f.trees.map((l, i) => [`pines${i}`, l])), bushes: f.bushes, rocks: f.rocks };
   for (const [name, list] of Object.entries(forestSets)) {
@@ -88,11 +90,7 @@ export async function worldArrays(load, spec) {
     out[`forest.${name}.color`] = col;
   }
 
-  // copy what is about to be disposed or reused, then free the world
-  const arrays = Object.fromEntries(Object.entries(out).map(([k, a]) => [k, a.slice()]));
-  village.dispose();
-  planet.dispose();
-  return { arrays, ms };
+  return Object.fromEntries(Object.entries(out).map(([k, a]) => [k, a.slice()]));
 }
 
 /**

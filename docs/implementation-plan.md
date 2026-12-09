@@ -1,6 +1,6 @@
 # World generation: implementation plan (final)
 
-Status: **approved for implementation; phase 0 closed** ([phase0-audit.md](phase0-audit.md)). This is the
+Status: **approved for implementation; phases 0-2 done** ([phase0-audit.md](phase0-audit.md)). This is the
 document to implement from. It supersedes the draft [world-architecture-plan.md](world-architecture-plan.md).
 The measurements behind it are in [incremental-edits.md](incremental-edits.md) and
 [bench/phase0-baseline.md](bench/phase0-baseline.md).
@@ -428,6 +428,56 @@ Acceptance:
 - No compile-caused frame over 250 ms on the first covers prompt (today: 3.7 s).
 - No `ctx.systems` lookups remain in generation code.
 
+Done on `feature/world-phase2`; checked by `tools/equiv-check.mjs` (in CI), `world-check`, `player-test`
+(new section: commits) and `rebuild-bench`. What was built:
+
+- `src/core/world.ts` (`World.generate(spec, { prev })`: validate, diff, generate; pure, runs in Node),
+  `src/core/worldgen.ts` (the `Layer` contract), `src/core/layers.ts` (the layer table: `heightGrid`,
+  `terrain`, `ocean`, `villageLayout`, `grassPlacement`, `forestPlacement`), `src/core/query.ts`
+  (`WorldQuery`, `ColliderRegistry`, `LiveWorld`). `main.ts` commits; `setPlanet` is `applySpec`.
+- Village split into `buildVillage(planet)` (a layer) and a presenter; forest placement takes the
+  village layout's colliders as an input. The player follows `ctx.world.onCommit`; `ColliderSet` reads the
+  registry (colliders are there at the commit; the old poll waited up to 1.5 s).
+
+Decisions made while building it:
+
+- **A layer declares what it `reads`** (`height`, `biome`, `cover`) instead of a `propagate` function. With
+  build-only layers that is the whole rule: rebuild when the ChangeSet reaches a read part, the generator
+  version changed, or a dependency was rebuilt; otherwise carry the previous output. `apply` and
+  `propagate` come with phase 3, where dilation starts to matter.
+- **The grid is shared, not moved.** A carried `heightGrid` makes the new planet share the live planet's
+  grid and height texture (`Planet.shareGrid`); `dispose(except)` frees the texture only when the other
+  planet does not hold it. Generation never changes the live world, so a failure after the share is safe
+  (checked in `equiv-check`).
+- **Presenters keep their materials across mounts.** "Build before dispose" alone does not keep programs:
+  three releases a program when the last material using it is disposed, before the new material is
+  compiled at the next frame, and ShaderMaterials then come back under a new cache key. Keeping the
+  materials is what gives 0 new programs. The terrain keeps one material per variant of the live
+  planet's shape (with and without covers) and drops the others at the next mount, so a series of
+  radius edits does not pile up programs.
+- **Precompile against the scene target.** `ctx.precompile` compiles with post's render target bound
+  (tone mapping and colour space are part of a program's key). Shadows are now `PCFShadowMap` up front:
+  three r18x replaces the removed `PCFSoftShadowMap` with it only at the first shadow render, so a
+  program compiled before that frame had another key and was never used (that was the 4.3 s frame).
+- **Adapters declare `inputs` per module** (`export const inputs = ['radius']` for clouds and sky; default
+  `['planet']`). At the boot commit adapters are not re-created.
+- **`?only=forest` now grows around the village** (the forest layer always has its village input); before,
+  the forest grew without it when the village system was not loaded. Tool mode only.
+- **Not one system per commit.** Generation had to leave the systems and `main.ts` had to commit before any
+  presenter could exist, so the migration is one change. The equivalence check and the golden hashes cover
+  every array of it.
+- The `domainFraction > 0.35` fallback is not wired: with build-only layers there is nothing to fall back
+  from. It belongs to phase 3.
+
+Results (RTX 3060 laptop, 5 reps; [bench/phase2.md](bench/phase2.md)):
+
+- Equivalence: all 12 suite edits and 3 chains (undo, climate toggles, covers on/off, a full edit in the
+  middle) byte-equal to a scratch build, 57-58 arrays each, plus trunk bases and the generated colliders.
+- Climate-only: village, ocean, grid, clouds and sky kept; apply 2.43 s (phase 0: 3.15 s fast median).
+- **0 new programs** on every edit (phase 0: 6-7); first frame after an edit 53-76 ms (156-247 ms).
+- First covers prompt, cold: first frame 103 ms, 0 new programs (phase 0: 2.4-3.3 s, 11 programs).
+- No `ctx.systems` lookups in generation (the forest's village polling and `ColliderSet` polling are gone).
+
 ### Phase 3: exact incremental height path (size M)
 
 - `heightGrid.apply`: re-bake samples in the height domain (float32 pre-test with ε, exact float64
@@ -666,4 +716,4 @@ No mobile checks are gates. Performance on phones is measured when the controls 
 
 ## 13. Start here
 
-Phases 0 and 1 are done. Next: phase 2 (lifecycle, presenters, explicit dependencies), on a branch from `feature/world-phase1`.
+Phases 0, 1 and 2 are done. Next: phase 3 (exact incremental height path), on a branch from `main` once phase 2 is merged.
