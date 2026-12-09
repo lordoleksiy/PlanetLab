@@ -21,10 +21,10 @@ Node 20.19.0 (V8 11.3.244.8), headless Chromium 158.0.8127.18 (Playwright).
 | criterion (plan, phase 0) | result | evidence |
 |---|---|---|
 | hashes identical over 3 runs | **met** | 3 Node runs: 327/327 identical |
-| hashes identical in Node and Chromium for the CPU arrays | **not met**: cause found, not a phase 0 regression | see "Node vs Chromium" below |
+| hashes identical in Node and Chromium for the CPU arrays | **dropped at close**: engine `Math` differs in the last bit; accepted under D1 (per engine) | see "Node vs Chromium" below |
 | default heights sha unchanged | **met** in Node | `3b4673d9173e…` (planet-check and world-check) |
-| bench reproduces incremental-edits.md within ±15% | **partly met** | big parts and `setPlanet` within ±15% in warm runs; small parts 16-23% faster; the laptop has a slow state (`docs/bench/phase0-baseline.md`) |
-| `planet-check --gpu` screenshots unchanged | **met** (within the GPU's run-to-run noise) | see "Screenshots" below |
+| bench reproduces incremental-edits.md within ±15% | **replaced at close**: the phase 0 baseline is the reference from now on | big parts and `setPlanet` within ±15% in warm runs; small parts 16-23% faster; the laptop has a slow state (`docs/bench/phase0-baseline.md`) |
+| `planet-check --gpu` screenshots unchanged | **met** (within the GPU's run-to-run noise); cross-run screenshot compare is not a gate from now on | see "Screenshots" below |
 | CI `checks.yml`: typecheck + world-check, no GPU | **met** | passes locally (Windows) and on GitHub's ubuntu runner, Node 20.19.0 / V8 11.3.244.8: run 48202069399, 327/327 identical |
 | section 7 gates: typecheck, golden hashes, planet-check --gpu, player-test | **met** | below |
 
@@ -97,12 +97,39 @@ texture counts after every swap. Reviewed by eye: default village, covers, noVil
   the collider check; with `--only terrain,ocean,village,forest,grass` the collider check passes too
   (682 colliders, walking into one stops at 0.83 m, r 0.45).
 
+## Decisions at close
+
+Phase 0 is closed. The findings above changed the plan ([implementation-plan.md](implementation-plan.md),
+revised at close) as follows:
+
+| finding | decision |
+|---|---|
+| Node and Chromium differ in the last bit of `Math` | D1 reads "same spec, same world **in one JS engine**". Accepted, not addressed. Golden hashes stay Node 20.19 only; `world-check --browser` stays a diagnostic, not a gate. No Chromium golden set. |
+| The plan said "identical" (phase 0) and "warning only" (section 7) | resolved: neither; the comparison is not a check any more |
+| CI runs on ubuntu | kept as is: it checks Node 20.19 output, which is OS-independent. Linux is not a product platform. |
+| Node 20 is past end of life | risk recorded (plan section 12); a Node move is one reviewed golden update, done when something forces it |
+| Screenshots differ by 1/255 between runs of the same code | cross-run screenshot compare is not a gate; `planet-check --gpu` gates on shader errors and leaks; screenshots are for review by eye. For phases 3-6 the useful pixel check is incremental vs full **in one session** (exact), which catches upload bugs that array hashes cannot. |
+| The bench does not reproduce the research numbers within ±15% | the phase 0 baseline is the reference; a regression needs two agreeing runs |
+| Mobile: the game loads on an iPhone but has no touch input | mobile controls are planned, not scheduled (plan section 11). Generation never reads device or quality settings (principle 1), so mobile support never needs a different world. No mobile checks. |
+
+Removed from the plan as unneeded now: `GlowRegistry` (only the village registers glows), `WorldQuery.has` /
+`coverAt` and removed / added id lists in `Commit` (no consumer), the "only writer of generators" grep
+check, `__tp.upgradeGenerators()`, the separate undo-symmetry and density rows in section 7 (covered by
+equivalence and phase 5), the global "GPU frame time" regression rule (not measured; kept in phase 5,
+which changes GPU load), intermediate columns of section 8 (kept in each phase).
+
+Kept because they prevent problems later phases cannot fix: generator versions in the spec (D1), frozen
+released versions, stable ids in `cell-2`, keyed randomness, incremental == full, the exact density sum,
+pure generation separate from presentation, `onCommit` as the single point where the world changes.
+
 ## Limitations and open issues
+
+These stay true after the close; none blocks phase 1.
 
 1. **Golden hashes are engine-bound.** They hold for Node 20.19 / V8 11.3 only. Moving CI or the golden
    file to another Node version is a reviewed golden update, never an automatic one. Making the world
    engine-independent would need deterministic replacements for `Math.exp/tan/pow/sin/cos/acos/log`
-   (an output change, so a new generator version under D1). That is a decision, not part of phase 0.
+   (an output change, so a new generator version under D1). Decided at close: accepted, not addressed.
 2. **Linux and Windows agree** for Node 20.19 (CI run 48202069399 on ubuntu: 327/327 identical). The
    run carries a GitHub notice that the actions themselves (checkout, setup-node, pnpm/action-setup v4)
    are forced from Node 20 to Node 24; it does not touch the Node 20.19.0 that runs the checks.
@@ -113,5 +140,3 @@ texture counts after every swap. Reviewed by eye: default village, covers, noVil
    from the reference row covers -> coversPlus (same transition).
 5. The cause of the 1/255 pixel noise on space views was not investigated: it is present on the untouched
    baseline and has the same size.
-6. The plan's section 7 lists Node vs Chromium as "warning only"; phase 0's acceptance list says
-   "identical". The tool fails strictly. The plan should say which one applies.

@@ -1,14 +1,19 @@
 # World generation: implementation plan (final)
 
-Status: **approved for implementation**. This is the document to implement from. It supersedes the
-draft [world-architecture-plan.md](world-architecture-plan.md). The measurements behind it are in
-[incremental-edits.md](incremental-edits.md).
+Status: **approved for implementation; phase 0 closed** ([phase0-audit.md](phase0-audit.md)). This is the
+document to implement from. It supersedes the draft [world-architecture-plan.md](world-architecture-plan.md).
+The measurements behind it are in [incremental-edits.md](incremental-edits.md) and
+[bench/phase0-baseline.md](bench/phase0-baseline.md).
+
+Revised at the close of phase 0: Node vs Chromium findings folded into D1; checks reduced to the ones that
+catch real, reproducible faults (section 7); speculative seams removed (glow registry, `GenId` queries,
+commit id lists); platform scope stated (section 11).
 
 ## Decisions (fixed)
 
 | id | decision |
 |---|---|
-| **D1** | **The placement algorithm is stored in the spec** (`spec.generators.placement`). Existing planets stay stable: a spec without the field is `legacy-1` forever and is never upgraded on load. The move to the new algorithm is an **explicit, recorded spec change**, made at one defined point (section 5), so the same spec always gives the same world. |
+| **D1** | **The placement algorithm is stored in the spec** (`spec.generators.placement`). Existing planets stay stable: a spec without the field is `legacy-1` forever and is never upgraded on load. The move to the new algorithm is an **explicit, recorded spec change**, made at one defined point (section 5), so the same spec always gives the same world **in one JS engine**. Engines differ in the last bit of `Math.exp/tan/pow/sin/cos/acos/log` (phase 0: Node 20.19 vs Chromium 158 differ in 1 of 252 150 default height samples). That is accepted and not addressed in this project. |
 | **D2** | Under the new algorithm, grass density may be **up to 15% lower** than today in extreme snow or desert conditions. Density must be **deterministic**: a pure function of the spec, quantised, and computed with an exact integer sum, so incremental and full builds agree (section 6, phase 5). |
 | **D3** | **Correct architecture and measured main-thread speed first.** Web Workers are not part of this project. They are deferred with entry criteria (section 10). No phase depends on them and no task prepares for them beyond keeping generation pure, which the tests need anyway. |
 | **D4** | Generated and dynamic state are separate categories with fixed rules (section 4). The check in section 4.4 found no conflict with the incremental scheme, provided those rules are in place. |
@@ -42,7 +47,8 @@ no compile stall on the first covers prompt. All on the main thread.
 ## 2. Principles
 
 1. **Every generated artefact is a pure function of (spec, generator versions).** No wall clock, no
-   `Math.random`, no async ordering, and never any dynamic state.
+   `Math.random`, no async ordering, no device or quality setting, and never any dynamic state. A device
+   that needs less (a phone) draws less in presentation; it never generates a different world.
 2. **Incremental == full, byte for byte.** This is the correctness oracle for every incremental path.
 3. **Generation is separate from presentation.** Generation produces typed arrays and runs in Node with
    no scene. Presentation owns the THREE objects and applies patches without creating new materials.
@@ -89,8 +95,8 @@ Runtime (dynamic state)                   player today; creatures / simulation l
 | `Planet` | `World` | rebuilt every edit |
 | grid, height texture, cached biome bases, cover atlas, grass blocks, forest memo | their generation layer, inside `World` | carried from the old world to the new one and patched |
 | meshes, materials, programs | presenters | survive edits; disposed on remount or teardown only |
-| glow slots | `GlowRegistry` (owner key per slot) | released and re-registered per owner |
-| colliders | `ColliderRegistry` inside `WorldQuery`: a *generated* set (village, trees) plus a *dynamic* set (future entities) | generated set replaced on commit; dynamic set per frame |
+| glow slots | the village presenter (the only system that registers glows) | cleared and re-registered when the village remounts; untouched otherwise |
+| colliders | `ColliderRegistry` inside `WorldQuery`: the *generated* set (village, trees) | replaced on commit |
 | player pose, camera, input, HUD, audio | runtime systems | the session; never reverted by undo |
 
 ### 3.3 Contracts
@@ -145,15 +151,16 @@ export interface Presenter<In = unknown> extends System {
 // src/core/query.ts: the only read API for runtime code (player now, entities later)
 export interface WorldQuery {
   readonly planet: Planet;
-  coverAt(dir: THREE.Vector3): { snow: number; dry: number; wet: number };
   colliders(near: THREE.Vector3, radius: number, out: Circle[]): Circle[];
-  /** Is this generated item still present? (stable id, section 4.2) */
-  has(id: GenId): boolean;
   /** Called once per commit, after the swap, before the next runtime update. */
   onCommit(fn: (c: Commit) => void): () => void;
 }
-export interface Commit { change: ChangeSet; removed: GenId[]; added: GenId[]; full: boolean }
+export interface Commit { change: ChangeSet; full: boolean }
 ```
+
+Only what the player needs today. Queries by generated id (`has(id)`, removed / added id lists) are added
+with their first consumer; the ids they need are already stable under `cell-2` (4.2), so nothing has to
+be prepared for them now.
 
 Adapter: a default export `(ctx) => System` becomes a presenter with `inputs = ['planet']` and no
 `patch`. It is remounted on any change. Clouds, sky and new systems keep working unchanged.
@@ -186,9 +193,8 @@ applySpec(next)                               queued behind earlier edits (exist
  4 commit     one frame, never throws:
                 swap Planet (ctx.planet, World), fitToPlanet if maxHeight changed
                 presenters: patch | remount (remount builds the new before disposing the old)
-                GlowRegistry: re-register changed owners only
                 WorldQuery.onCommit(commit) -> runtime re-validates (section 4.3)
- 5 verify     tools / debug only: full build of `next` in a shadow world, compare bytes
+ 5 verify     tools only: full build of `next` in a shadow world, compare bytes (the equivalence check)
 ```
 
 Commits happen at a frame boundary: after the previous frame is rendered and before the next runtime
@@ -249,11 +255,11 @@ survive edits. Generated items therefore carry ids that are stable under increme
 | layer | id under `cell-2` | under `legacy-1` |
 |---|---|---|
 | forest tree / bush / rock | candidate index `k` (counter-based candidates) | none: index order shifts on any change |
-| grass | cell `(f, i, j)` + slot (not referenced by gameplay; listed for completeness) | none |
 | village part | feature kind + part index (rebuilt whole; ids stable while the village layout is unchanged) | same |
 
 `GenId = { layer: LayerId; key: number }`. A full rebuild of the same spec produces the same ids, by
-construction of keyed randomness.
+construction of keyed randomness. This is the one seam that **must** be right before `cell-2` ships:
+released generators are frozen (3.7), so ids cannot be made stable later without a `cell-3`.
 
 ### 4.3 Rules
 
@@ -262,20 +268,17 @@ construction of keyed randomness.
 - **R2. Runtime reads the world only through `WorldQuery`.** No reaching into presenters or generation
   arrays. That keeps the commit the single point where the world changes.
 - **R3. Runtime reacts to commits.** On `onCommit`, an entity whose position lies in `change.height`
-  re-snaps to the surface (as the player does now). An entity that references a `GenId` in `removed` runs
-  its own policy (despawn, relocate, or keep as an orphan). Entities outside every domain are untouched.
-  This is O(entities in domain), so it fits the incremental budget.
+  re-snaps to the surface (as the player does now). Later, an entity that references a removed `GenId`
+  runs its own policy (despawn, relocate, or keep as an orphan). Entities outside every domain are
+  untouched. This is O(entities in domain), so it fits the incremental budget.
 - **R4. Dynamic changes that must survive regeneration and be reproducible become authored data.** For
   example "tree k felled" would become a spec overlay (`spec.overrides`, not built now), applied as the
   last generation step by `GenId`, and it goes through `diffSpecs` like any edit. Anything not promoted
   is transient and may be invalidated by a commit.
 - **R5. Undo reverts authored and generated state only.** Dynamic state is not rewound. It is
   re-validated through R3. The player keeps its pose, as it does today.
-- **R6. Simulation determinism (future).** If a simulation needs replay, edits are recorded at a tick
-  number and committed at that tick boundary. The commit already happens at a frame boundary, so this
-  only adds a tick number.
-- **R7. Dynamic colliders are a separate set** in `ColliderRegistry`. A commit replaces only the
-  generated set.
+- **R6. Dynamic colliders, when they exist, are a separate set** in `ColliderRegistry`. A commit replaces
+  only the generated set.
 
 ### 4.4 Conflict check (D4 result)
 
@@ -284,16 +287,16 @@ construction of keyed randomness.
 | An incremental forest update moves or removes a tree that gameplay references | only under `legacy-1` | stable `GenId`s under `cell-2` (4.2) plus R3. Gameplay references to legacy items are not supported (the first edit upgrades the planet anyway) |
 | Player changes (cut a tree) would be resurrected by the next regeneration | yes, if kept as runtime state | R4: promote to authored overrides; generation applies them; incremental and full stay equal |
 | Entities standing on terrain that an edit raises or lowers | no | R3 re-snap in the dirty domain; collision is analytic `Planet`, exact at commit |
-| Simulation running while an edit is generated | no | generation does not touch live state; commit at a frame boundary (3.5); R6 for replay |
+| Simulation running while an edit is generated | no | generation does not touch live state; commit at a frame boundary (3.5) |
 | Undo rewinding dynamic state | no | R5 |
 | Time-derived animation after an edit | no | re-evaluated from generated data every frame |
-| Collider lists mixing generated and dynamic | no | R7: separate sets |
+| Collider lists mixing generated and dynamic | no | R6: separate sets |
 | Orbital bodies | no | each body is its own `World` with its own ChangeSet; positions are time-derived (section 9) |
 
 **Result:** the incremental scheme and a future object lifecycle are compatible. Three things are needed
 from this project to keep it so:
 
-- `WorldQuery.onCommit` with removed and added ids (phase 2);
+- `WorldQuery.onCommit` (phase 2);
 - stable ids in `cell-2` outputs (phases 5 and 6);
 - R1/R2 enforced by structure: generation modules take only `Planet` and upstream outputs.
 
@@ -310,13 +313,12 @@ from this project to keep it so:
     `grassPlacement`, `forestCandidates`, `forestPlacement` full) and on the undo stack.
   - Undoing that edit returns to the `legacy-1` spec and reproduces the old world exactly.
   - The status line says so once: "World generation upgraded (one-time rebuild)".
-  - The tools can call `__tp.upgradeGenerators()` to do the same thing on purpose.
 - **Reproducible.** The resulting spec says `cell-2`. Loading, sharing or undo/redo of it gives the same
   world, because the generator is data and is never inferred from the spec's contents.
 - **Cost.** One full grass and forest placement on the first edit (≈ 2.1 s measured today). Every later
   edit is incremental.
 - **Retiring `legacy-1`** is a separate, deliberate change outside this project: move `DEFAULT_SPEC` to
-  `cell-2`, re-baseline the reference screenshots, delete the legacy code. Nothing else depends on legacy
+  `cell-2`, update the golden hashes, delete the legacy code. Nothing else depends on legacy
   existing.
 
 ---
@@ -324,11 +326,12 @@ from this project to keep it so:
 ## 6. Phases
 
 Phases 0 → 1 → 2 → 3 → 4 run in order. Phase 5 and phase 6 both need phase 4 and are independent of each
-other. Every phase can be merged on its own, keeps the game working, and must pass the gate checks of
-section 7 (golden hashes, equivalence, `pnpm typecheck`, `planet-check --gpu`, `player-test`) in
-addition to its own criteria.
+other. Every phase can be merged on its own, keeps the game working, and passes the standing gates of
+section 7 in addition to its own criteria below.
 
-### Phase 0: guardrails and baselines (no behaviour change; size S)
+### Phase 0: guardrails and baselines (no behaviour change; size S) — closed
+
+Done on `feature/world-phase0`; results and evidence in [phase0-audit.md](phase0-audit.md).
 
 - Export the existing placement and attribute builders as plain functions, as a pure move with the same
   code and order: grass `place()`, forest `placeAll()`, the terrain attribute and index loops, the ocean
@@ -355,12 +358,15 @@ addition to its own criteria.
   - seed.
 - A CI workflow `checks.yml` running `pnpm typecheck` + `node tools/world-check.mjs`. It needs no GPU.
 
-Acceptance:
+Acceptance (as revised at close):
 
-- Hashes are identical over 3 runs, and identical in Node and Chromium for the CPU arrays.
+- Hashes are identical over 3 runs in Node 20.19. Node vs Chromium is a known last-bit engine difference
+  (D1), not a criterion.
 - The default heights sha is unchanged.
-- The bench reproduces incremental-edits.md within ±15%.
-- `planet-check --gpu` screenshots are unchanged.
+- The baseline is recorded in [bench/phase0-baseline.md](bench/phase0-baseline.md); it, not
+  incremental-edits.md, is what later phases compare with.
+- The live scene is byte-identical to the code before the move; `planet-check --gpu` reports no shader
+  errors and flat memory.
 
 ### Phase 1: spec versioning and ChangeSet (size S)
 
@@ -376,7 +382,6 @@ Acceptance:
   and modification give the right caps; `diffSpecs(a, b)` and `diffSpecs(b, a)` cover the same domains.
 - `migrateSpec` is idempotent and output-neutral (golden hashes unchanged).
 - `sanitize(toWire(s))` plus carried generators equals `s`.
-- `upgradeGenerators` is the only writer of `generators` (grep check in `world-check`).
 
 ### Phase 2: lifecycle, presenters, explicit dependencies (size M-L)
 
@@ -392,18 +397,16 @@ Acceptance:
   (`src/systems/forest.ts:592`).
 - `WorldQuery` + `ColliderRegistry` (generated set) + `onCommit`. `ColliderSet` reads the registry. The
   player moves from `c.planet !== planet` detection to `onCommit`, with the same keep-pose behaviour.
-- `GlowRegistry` with owner keys; the village re-registers only its own slots.
+- Glows stay with the village: it clears and re-registers its slots when it remounts, and only then.
 - Pre-compile the covers terrain variant while idle after boot (`renderer.compileAsync`, hidden mesh).
 
 Acceptance:
 
-- After every edit in the suite, golden hashes equal a full build of the new spec.
+- After every edit in the suite, every array equals a full build of the new spec.
 - A climate-only edit does not rebuild village, ocean, clouds or sky (bench: ≈ 2.7-2.9 s, against
   3.3 s).
-- **0 programs created** for edits that do not change shader variants (today: 8).
+- **0 programs created** for edits that do not change shader variants (today: 6-7).
 - No compile-caused frame over 250 ms on the first covers prompt (today: 3.7 s).
-- The leak check is flat over 10 edits.
-- The player keeps its pose and collides with houses and trees after edits (`player-test`).
 - No `ctx.systems` lookups remain in generation code.
 
 ### Phase 3: exact incremental height path (size M)
@@ -424,7 +427,6 @@ Acceptance:
 - Byte equality with a full build over the suite, including the cube-edge case.
 - Mesa r = 12 m: grid + terrain + ocean + heightTex ≤ 60 ms (≈ 900 ms today).
 - Region edit end to end ≤ 2.3 s (grass and forest are still full).
-- Zero-pixel diff between the incremental and the full-build frame.
 
 ### Phase 4: `biomeAt` split and the climate path for the terrain (size S)
 
@@ -471,10 +473,7 @@ d      = quantize( min(40, dCap, max(dBase, 0.85 · dLegacy)), step 0.25 tufts/m
   quantised step changes (an extreme climate, a huge region). Otherwise climate and region edits keep the
   existing placement.
 
-Wiring:
-
-- `PromptPlanet` calls `upgradeGenerators` (section 5).
-- `__tp.upgradeGenerators()` exists for the tools.
+Wiring: `PromptPlanet` calls `upgradeGenerators` (section 5).
 
 Acceptance:
 
@@ -498,62 +497,75 @@ Acceptance:
   `keyedRng(seed, TREES_ACC, k)`. The same for bushes and rocks with their own layer ids.
 - Memo per candidate: the quick-reject height + `biomeBase`. Candidates in the domain are re-evaluated.
 - The accept loop runs again over the memo, in the same order, with the same caps and occupancy and
-  `clear()` against the current village colliders. It produces `removed` / `added` `GenId`s for
-  `onCommit`.
+  `clear()` against the current village colliders.
 - Instances rebuilt; generated colliders replaced in the registry.
 
 Acceptance:
 
 - `legacy-1` golden hashes unchanged.
-- `cell-2` incremental == full on the suite and the fuzz.
+- `cell-2` incremental == full on the suite and the fuzz, including a forest region that saturates the
+  1000-tree cap.
 - Forest update ≤ 40 ms for r ≤ 12 m and ≤ 100 ms for r ≤ 30 m; climate ≤ 40 ms.
 - Tree, bush and rock counts within ±5% of legacy on the default.
-- A forest region that saturates the 1000-tree cap matches a full build.
 - **End to end, all section 8 targets met on the main thread.**
 
 ### Order of work and what not to do
 
 - Do not start any worker, `OffscreenCanvas` or transferable-buffer work in phases 0-6 (D3).
 - Do not add the creature, entity or orbital-body systems. Phases 2, 5 and 6 add only their seams
-  (`WorldQuery`, `onCommit` with ids, stable ids, the collider registry).
+  (`WorldQuery`, `onCommit`, stable ids, the collider registry).
 - Do not touch `legacy-1` placement code beyond the phase 0 export move.
+- Do not add platform work (mobile controls, quality tiers, context-loss recovery) to phases 0-6
+  (section 11).
 
 ---
 
 ## 7. Testing and validation
 
-| check | how | gate for |
-|---|---|---|
-| Golden hashes | `tools/world-check.mjs`, per generator version | every phase, CI (Node) |
-| Equivalence | incremental(prev -> next) == full(next), every array, byte-equal | phases 2-6 |
-| Undo symmetry | apply then undo == the original hashes | phases 1-6 |
-| Fuzz | seeded random edit sequences (200), incl. undo and generator upgrade | phases 3-6 |
-| Determinism | equal hashes across runs; Node vs Chromium for CPU arrays (warning only) | phase 0 onward |
-| Density | exact-sum invariant, 0.85 floor, budget report | phase 5 |
-| GPU smoke and leaks | `planet-check.mjs --gpu` (screenshots, shader errors, memory flat) | every phase, local RTX |
-| Pixel diff | incremental frame vs full-build frame | phases 3-6 |
-| Player | `player-test.mjs` (spawn, keep pose, collisions) | phases 2, 3, 6 |
-| Performance | `rebuild-bench.mjs`; numbers recorded in each PR | every phase |
+Standing gates. A check is here only if it catches a real fault reproducibly; phase-specific criteria
+stay in their phase.
 
-GPU checks stay local: hosted CI has no GPU, and `openApp` refuses software rasterisers on purpose.
+| check | how | gate for | catches |
+|---|---|---|---|
+| Typecheck + golden hashes | `pnpm typecheck`; `node tools/world-check.mjs` (Node 20.19, per generator version) | every phase, CI | any change to generated output |
+| Equivalence | incremental(prev -> next) == full(next), every array, byte-equal, over the edit suite (undo is one of its edits) | phases 2-6 | wrong dirty domains, cache drift |
+| Fuzz | 200 seeded edit sequences, incl. undo chains and the generator upgrade | phases 3-6 | the cases the suite does not list |
+| Upload check | in one browser session: frame after the incremental edit == frame after a full build of the same spec, exact | phases 3-6 | patch uploads (`addUpdateRange`) that byte-equal arrays cannot see |
+| GPU smoke | `planet-check.mjs --gpu`: shader errors, memory flat over 10 rebuilds | every phase, local | shader breaks, GPU leaks |
+| Player | `player-test.mjs` (spawn, keep pose, collisions) | phases 2, 3, 6 | runtime broken by a commit |
+| Performance | `rebuild-bench.mjs`, numbers in each PR | every phase | regressions (section 8) |
+
+Not gates:
+
+- **Screenshots across runs.** `planet-check --gpu` still writes them for review by eye; a pixel compare
+  across runs is not a gate (5-53 pixels of the space views differ by 1/255 between two runs of the same
+  code). Phase 5 has its own signed-off visual review.
+- **Node vs Chromium hashes.** `world-check --browser` is a diagnostic for engine questions (D1), not a gate.
+- **CI runner OS.** The CI job checks Node 20.19 output, which does not depend on the OS (ubuntu and Windows
+  gave 327/327 identical). Linux is not a product platform.
+
+GPU checks stay local (Windows, RTX): hosted CI has no GPU, and `openApp` refuses software rasterisers on
+purpose.
 
 ---
 
 ## 8. Performance targets (main thread, RTX 3060)
 
-Apply -> first presented frame of the new world, p50 over the bench.
+Apply -> first presented frame of the new world, p50 over the bench. "Today" is the phase 0 baseline
+(fast reps, [bench/phase0-baseline.md](bench/phase0-baseline.md)). Intermediate targets are in each
+phase's acceptance.
 
-| edit | today (measured) | after phase 2 | after phase 3/4 | **after phase 6** |
-|---|---:|---:|---:|---:|
-| region r ≤ 12 m | ≈ 3.3 s | ≈ 3.2 s | ≈ 2.2 s | **≤ 0.15 s** |
-| region r ≤ 30 m | ≈ 3.4 s | ≈ 3.3 s | ≈ 2.3 s | **≤ 0.4 s** |
-| climate only | ≈ 3.3 s | ≈ 2.8 s | ≈ 2.2 s | **≤ 0.1 s** (no density step change) |
-| first covers prompt, cold | ≈ 3.2 s + 3.7 s compile | ≈ 3.2 s | ≈ 2.2 s | ≈ 2.1 s once (generator upgrade), then as above |
-| full (seed, radius, continents, features, sea level) | ≈ 3.3 s + 125-260 ms | ≈ 3.3 s, no recompile | same | same (no target; see section 10) |
-| commit frame | - | - | ≤ 50 ms | ≤ 50 ms |
+| edit | today | **after phase 6** |
+|---|---:|---:|
+| region r ≤ 12 m | ≈ 2.8-3.2 s | **≤ 0.15 s** |
+| region r ≤ 30 m | ≈ 2.8-3.1 s | **≤ 0.4 s** |
+| climate only | ≈ 3.2 s | **≤ 0.1 s** (no density step change) |
+| first covers prompt, cold | ≈ 2.9 s + 2.4-3.3 s first frame (compile) | ≈ 2.1 s once (generator upgrade), then as above |
+| full (seed, radius, continents, features, sea level) | ≈ 2.7-2.8 s + ≈ 170 ms first frame | no target (section 10) |
+| commit frame | - | ≤ 50 ms (from phase 3) |
 
-A phase fails if any edit kind it does not target regresses by more than 10%, or if the ground-view GPU
-frame time rises by more than 10%.
+A phase fails if an edit kind it does not target regresses by more than 10% in two bench runs that agree
+(the bench machine has a slow state; see the baseline).
 
 ---
 
@@ -561,9 +573,9 @@ frame time rises by more than 10%.
 
 | future content | attaches to | already guaranteed by this plan |
 |---|---|---|
-| Creatures, dynamic objects | a runtime system + its presenter; `WorldQuery`; `onCommit`; the dynamic collider set | R1-R3, R7, stable ids |
+| Creatures, dynamic objects | a runtime system + its presenter; `WorldQuery`; `onCommit`; a dynamic collider set; id queries added with the first consumer | R1-R3, R6, stable ids |
 | Initial populations, resource nodes | a generation layer with `keyedRng(seed, LAYER, cell)` | keyed randomness, layer table, ChangeSet propagation |
-| Ecosystems / simulation | a runtime system with fixed ticks; its own overlay textures read by presenters | R1 (no writes into generation), R4 (persisted results become authored overrides), R6 |
+| Ecosystems / simulation | a runtime system with fixed ticks; its own overlay textures read by presenters; replay records edits at a tick and commits at that tick boundary | R1 (no writes into generation), R4 (persisted results become authored overrides), commit at a frame boundary |
 | Persistent player edits | `spec.overrides` applied as the last generation step by `GenId` | R4, versioning |
 | Moons, satellites, rings | `SystemSpec { bodies }` -> one `World` per body; the transform is time-derived | `World` is not a singleton; `ctx.planet` stays the primary-body alias |
 | Weather, seasons, other phenomena | cover-like atlases + new ChangeSet domain kinds | ChangeSet is an open record; layers ignore kinds they do not declare |
@@ -578,8 +590,10 @@ Out of scope: ECS framework, generic reactive engine, plugin loading, terrain LO
 Not scheduled. Revisit **only when all of these hold**:
 
 1. Phase 6 is merged and the section 8 targets are met and recorded on the main thread.
-2. A full rebuild (seed, radius, continents, features, sea level) is reported as a real problem in play.
-3. The bench shows that main-thread work during a full rebuild is the cause, not GPU upload or compile.
+2. A full rebuild (seed, radius, continents, features, sea level) is reported as a real problem in play,
+   on any device players use (a phone hits this first: the same ~3 s of generation runs several times
+   slower there).
+3. A measurement shows that main-thread work during a full rebuild is the cause, not GPU upload or compile.
 
 If it is revisited: the generation layers are already pure (R1), so the move is mechanical (typed arrays
 in, transferables out; presenters stay on the main thread). Accept it when no main-thread task exceeds
@@ -588,30 +602,49 @@ in phases 0-6 may be justified by "workers later".
 
 ---
 
-## 11. Risks
+## 11. Platforms
+
+| platform | status | in this project |
+|---|---|---|
+| Desktop Chromium on Windows | development and every GPU gate (RTX 3060, ANGLE D3D11) | yes |
+| Node 20.19 | golden hashes, CI | yes |
+| Mobile browsers (iOS Safari, Android Chrome) | the game loads and renders on an iPhone; it cannot be played: input is keyboard, mouse and pointer lock only (`src/player/input.ts`) | no: planned, not scheduled |
+| Linux | not a product platform; the CI runner's OS is irrelevant (section 7) | no |
+
+**Mobile controls (planned, not a priority).** When scheduled, the work is in the runtime only:
+touch look and move through pointer events in `Input`, a pause control instead of Esc, `touch-action: none`
+on the canvas, and `visualViewport` resize for the on-screen keyboard over the prompt panel. Phones are
+also where WebGL context loss (tab in background) is common; recovery is a remount of the presenters from
+the current spec, which the lifecycle of 3.5 already provides. Nothing in phases 0-6 blocks this, and two
+rules keep it so:
+
+- generation never reads device or quality settings (principle 1); a phone draws less, it does not
+  generate a different world;
+- input stays in the runtime layer (`Input` -> controller); nothing in generation or presenters reads it.
+
+No mobile checks are gates. Performance on phones is measured when the controls are scheduled, not before.
+
+---
+
+## 12. Risks
 
 | risk | mitigation |
 |---|---|
 | Dirty domain too small (stencil, biome jitter, normal eps) | dilation declared next to the sampling code; equivalence fuzz; cube-edge cases |
 | float32 vs float64 input mismatch between cache and recompute | cache keyed by exactly the full build's inputs (terrain `biomeAt` on float32 dirs, grid on float64); equivalence catches it |
 | Phase 2 refactor breaks boot or the player | adapter; one system per commit; `player-test` + `planet-check --gpu` per commit |
-| Hidden global state (glows, `planetUniforms`, path cache) | `GlowRegistry` owners; `planetPaths` keyed by feature content, not `Planet` identity |
+| Hidden global state (glows, `planetUniforms`, path cache) | glows owned by the village presenter; `planetPaths` keyed by feature content, not `Planet` identity |
 | Float sums make the density history-dependent | integer µm² sums, quantised `d`, no hysteresis (phase 5) |
 | Density step change triggers a full grass re-place in extreme climates | expected and rare; measured in the bench; still deterministic |
-| Legacy drift | `legacy-1` frozen by golden hashes; one-step removal later |
-| Released `cell-2` output changes | any change = `cell-3`; golden hashes per version |
+| Released generator output changes (`legacy-1`, `cell-2`) | frozen by golden hashes per version; any change = a new id |
+| Golden hashes are bound to Node 20.19 (V8 11.3), which is past end of life | CI pins it; moving to another Node is one reviewed golden update, done when a dependency forces it, never automatically |
 | `sanitize` drops `generators` | carried explicitly by `PromptPlanet`; checked in phase 1 |
-| Commit frame hitch | patches are range uploads; commit frame ≤ 50 ms budget measured in the bench |
+| Commit frame hitch | patches are range uploads; commit frame ≤ 50 ms measured in the bench |
 | Phase 5 visual change rejected at review | screenshot review before the presenter work merges (Node placement first) |
-| Scope creep into workers or entities | D3, section 6 "what not to do", section 10 entry criteria |
+| Scope creep into workers, entities or platform work | D3, section 6 "what not to do", sections 10 and 11 |
 
 ---
 
-## 12. Start here
+## 13. Start here
 
-1. Phase 0, step 1: export `place()` (grass), `placeAll()` (forest) and the terrain attribute loops
-   unchanged. Write `tools/world-check.mjs` and generate `tools/golden/world-hashes.json` from the
-   current code.
-2. Phase 0, step 2: commit `rebuild-bench.mjs` and `tools/lib/edits.mjs`; record the baseline numbers in
-   the PR.
-3. Phase 1.
+Phase 0 is closed. Next: phase 1 (spec versioning and ChangeSet), on a branch from `feature/world-phase0`.
