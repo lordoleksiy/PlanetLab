@@ -7,7 +7,7 @@
 import * as THREE from 'three';
 import type { Ctx } from '../core/context';
 import { tangentFrame } from '../core/planet';
-import type { PlanetSpec } from '../core/planetSpec';
+import { carryGenerators, type PlanetSpec } from '../core/planetSpec';
 import { OPENROUTER_MODELS, openRouterPlanet, type OpenRouterModel } from '../prompt/openRouter';
 import type { PlanetRequest, PlanetResponse } from '../prompt/planetPrompt';
 
@@ -143,7 +143,8 @@ export class PromptPlanet {
       status(`${out.summary}  ·  reshaping the planet…`, 'busy');
       const before = this.ctx.planet.spec;
       const t1 = performance.now();
-      await this.setPlanet(out.spec);
+      // the model never sees generators: keep the planet's own (docs/implementation-plan.md, section 5)
+      await this.setPlanet(carryGenerators(before, out.spec));
       this.undoStack.push(before);
       this.history.push({ prompt, summary: out.summary });
       status(out.summary, 'ok');

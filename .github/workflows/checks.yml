@@ -32,3 +32,5 @@ jobs:
       - run: node tools/planet-check.mjs
       # every generated array of DEFAULT + the planet-check examples against the golden hashes
       - run: node tools/world-check.mjs
+      # spec versioning, diffSpecs / ChangeSet domains against the real height and biome functions, hash32
+      - run: node tools/spec-check.mjs

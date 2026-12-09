@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { createContext, fitToPlanet, sunDirFromAngle, syncEnvironment, type Ctx, type Mode, type Post, type System } from './core/context';
 import { Planet, tangentFrame } from './core/planet';
-import { DEFAULT_SPEC, type PlanetSpec } from './core/planetSpec';
+import { DEFAULT_SPEC, migrateSpec, type PlanetSpec } from './core/planetSpec';
 import { setAtmosphereRadius } from './sky/atmosphere';
 import { mountPromptPanel, PromptPlanet } from './ui/promptPanel';
 
@@ -103,7 +103,7 @@ async function createSystems(worldOnly: boolean) {
 let planetQueue: Promise<void> | null = null;
 function setPlanet(spec: PlanetSpec): Promise<void> {
   const run = async () => {
-    const next = new Planet(spec); // validates the spec before anything is torn down
+    const next = new Planet(migrateSpec(spec)); // validates the spec before anything is torn down
     for (const s of systems.filter((s) => !s.keep).reverse()) {
       try {
         s.sys.dispose?.();

@@ -12,9 +12,60 @@ function mulberry32(seed: number) {
   };
 }
 
-/** Deterministic PRNG. Use this instead of Math.random for anything in the world. */
+/**
+ * Deterministic sequential PRNG. Use this instead of Math.random for anything in the world. A sequential
+ * stream couples every draw to the ones before it, so it is only for generators that are always rebuilt
+ * whole (village parts, clouds, sky, every `legacy-1` placement). Anything updated in place uses keyedRng.
+ */
 export function rng(seed: number): () => number {
   return mulberry32(seed);
+}
+
+/**
+ * MurmurHash3 (x86, 32-bit) over a list of 32-bit integers, seed 0. Pure integer arithmetic, so it is the
+ * same in every JS engine. Each argument is taken as a 32-bit integer (`| 0`): pass ints, not fractions.
+ * The output is frozen: released generators (cell-2...) will depend on it bit for bit.
+ */
+export function hash32(...ints: number[]): number {
+  let h = 0;
+  for (let i = 0; i < ints.length; i++) {
+    let k = ints[i] | 0;
+    k = Math.imul(k, 0xcc9e2d51);
+    k = (k << 15) | (k >>> 17);
+    k = Math.imul(k, 0x1b873593);
+    h ^= k;
+    h = (h << 13) | (h >>> 19);
+    h = (Math.imul(h, 5) + 0xe6546b64) | 0;
+  }
+  h ^= ints.length * 4;
+  // fmix32: the murmur3 finaliser
+  h ^= h >>> 16;
+  h = Math.imul(h, 0x85ebca6b);
+  h ^= h >>> 13;
+  h = Math.imul(h, 0xc2b2ae35);
+  h ^= h >>> 16;
+  return h >>> 0;
+}
+
+/**
+ * Ids of the generation layers that draw random numbers, one fixed integer each. Randomness is keyed by
+ * (seed, layer, where), so adding a layer never shifts another layer's numbers. The values are frozen:
+ * never renumber or reuse one; append new layers with new numbers.
+ */
+export const LAYER_IDS = {
+  grassPlacement: 1,
+  forestCandidates: 2,
+  forestPlacement: 3,
+} as const;
+export type LayerId = (typeof LAYER_IDS)[keyof typeof LAYER_IDS];
+
+/**
+ * A PRNG keyed by *where*, not *when*: the stream for (seed, layer, ...key) is the same whatever else was
+ * generated before it, so one cell or candidate can be regenerated alone and match a full build.
+ * `key` are integers (cell index, candidate counter...). Not used yet: the cell-2 placement will.
+ */
+export function keyedRng(seed: number, layer: LayerId, ...key: number[]): () => number {
+  return mulberry32(hash32(seed, layer, ...key));
 }
 
 const GRAD = [
