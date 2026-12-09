@@ -311,6 +311,42 @@ const col = await P(() => {
 if (col) check(col.minD >= col.r + 0.3, `collides with ${col.n} colliders: walking into one stops at ${col.minD.toFixed(2)} m (r ${col.r})`);
 else console.log('  (no colliders exported by loaded systems; skipped)');
 
+// 8) commits (ctx.world.onCommit): an edit of the same world keeps the pose and stands the player on the new
+//    ground; colliders are there right after the commit; another planet respawns at its spawn point
+console.log('[commits]');
+const commits = await P(async () => {
+  const tp = window.__tp, d = tp.ctx.systems.player.debug;
+  d.freeze = true;
+  const base = tp.defaultSpec();
+  const at = [0.45, 0.1, 0.89];
+  const len = (p) => Math.hypot(p[0], p[1], p[2]);
+  const dirOf = (p) => p.map((x) => x / len(p));
+  // chord between unit directions (acos near 1 has ~1e-8 of rounding noise)
+  const angle = (a, b) => { const u = dirOf(a), v = dirOf(b); return Math.hypot(u[0] - v[0], u[1] - v[1], u[2] - v[2]); };
+  d.teleport(...at);
+  const s0 = d.state();
+  const before = { pos: s0.pos, colliders: s0.colliders };
+  await tp.setPlanet({ ...base, climate: { temperature: 0.4, moisture: -0.3 } });
+  const s1 = d.state();
+  const climate = { moved: angle(before.pos, s1.pos), dr: len(s1.pos) - len(before.pos), colliders: s1.colliders, remounted: tp.lastCommit.remounted };
+  // raise the ground right under the player by 3 m
+  await tp.setPlanet({ ...base, regions: [{ label: 'knoll', dir: at, radius: 12, raise: 3 }] });
+  const s2 = d.state();
+  const knoll = { moved: angle(before.pos, s2.pos), dr: len(s2.pos) - len(before.pos), feetAboveGround: s2.altitude, colliders: s2.colliders };
+  await tp.setPlanet({ ...base, seed: 7 });
+  const s3 = d.state();
+  const spawn = tp.ctx.planet.spawn.toArray();
+  const seed = { fromSpawn: angle(s3.pos, spawn), colliders: s3.colliders };
+  await tp.setPlanet(base);
+  return { before, climate, knoll, seed };
+});
+console.log('  ', JSON.stringify(commits));
+check(commits.climate.moved < 1e-9 && Math.abs(commits.climate.dr) < 1e-6, `climate edit keeps the pose (moved ${commits.climate.moved.toExponential(1)} rad, dr ${commits.climate.dr.toFixed(4)} m)`);
+check(commits.climate.colliders > 0, `colliders present right after the climate commit (${commits.climate.colliders}; trees follow the climate)`);
+check(!commits.climate.remounted.includes('village'), `climate edit does not remount the village (remounted: ${commits.climate.remounted.join(', ')})`);
+check(commits.knoll.moved < 1e-9 && commits.knoll.dr > 2 && Math.abs(commits.knoll.feetAboveGround) < 0.05, `raised ground: stays put and stands on it (up ${commits.knoll.dr.toFixed(2)} m, feet ${commits.knoll.feetAboveGround.toFixed(3)} m above ground)`);
+check(commits.seed.fromSpawn < 1e-6 && commits.seed.colliders > 0, `another seed respawns at its spawn point (${commits.seed.fromSpawn.toExponential(1)} rad), colliders ${commits.seed.colliders}`);
+
 // ---------------------------------------------------------------- HUD at different times of day
 console.log('[hud] times of day');
 await P(() => { const d = window.__tp.ctx.systems.player.debug; d.teleport(-0.06, -0.26, 0.96); d.face(0, -0.12 * 60, 60); d.freeze = false; });

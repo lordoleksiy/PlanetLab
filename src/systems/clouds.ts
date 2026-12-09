@@ -18,6 +18,8 @@ import { rng } from '../core/noise';
 import { atmosUniforms, cloudFog, skyAmbientCPU, sunTintCPU, updateMoonDir } from '../sky/atmosphere';
 
 export const order = 60;
+/** Depends only on the planet's radius: an edit that keeps it does not rebuild this. */
+export const inputs = ['radius'];
 
 interface Puff {
   p: THREE.Vector3; // centre at t=0

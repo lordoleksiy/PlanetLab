@@ -1,7 +1,13 @@
 import * as THREE from 'three';
-import { createContext, fitToPlanet, sunDirFromAngle, syncEnvironment, type Ctx, type Mode, type Post, type System } from './core/context';
+import { isNoChange } from './core/change';
+import { createContext, fitToPlanet, isPresenter, sunDirFromAngle, syncEnvironment, type Ctx, type Mode, type Post, type Presenter, type System } from './core/context';
+import { generatedColliders } from './core/layers';
 import { Planet, tangentFrame } from './core/planet';
 import { DEFAULT_SPEC, migrateSpec, type PlanetSpec } from './core/planetSpec';
+import { LiveWorld } from './core/query';
+import { World } from './core/world';
+import type { ForestPlacement } from './systems/forest';
+import type { VillageLayout } from './systems/village';
 import { setAtmosphereRadius } from './sky/atmosphere';
 import { mountPromptPanel, PromptPlanet } from './ui/promptPanel';
 
@@ -35,17 +41,34 @@ window.addEventListener('unhandledrejection', (e) => fail(`rejection: ${e.reason
 if (mode !== 'play') document.getElementById('credit')?.remove();
 
 const canvas = document.getElementById('game') as HTMLCanvasElement;
-const ctx = createContext(canvas, mode, new Planet(DEFAULT_SPEC));
+/** The runtime's view of the live world (core/query.ts). Starts on the default planet; the boot commit swaps in the generated one. */
+const live = new LiveWorld(new Planet(migrateSpec(DEFAULT_SPEC)));
+const ctx = createContext(canvas, mode, live);
 setAtmosphereRadius(ctx.planet.radius);
 ctx.renderer.debug.onShaderError = (gl, program, vs, fs) => {
   const log = (s: WebGLShader) => gl.getShaderInfoLog(s) || '';
   fail(`shader error: ${gl.getProgramInfoLog(program)}\nVS: ${log(vs)}\nFS: ${log(fs)}`);
 };
 
-/** `keep`: the module exports `persistent = true` (it survives setPlanet and follows ctx.planet itself). */
-const systems: { name: string; order: number; keep: boolean; sys: System }[] = [];
+/**
+ * A loaded system.
+ *   presenter  mounted with its input layers' outputs at every commit that rebuilt one of them
+ *   adapter    a plain System, created again at every commit that changed one of its module's `inputs`
+ *   keep       a runtime system (`export const persistent = true`): created once, follows ctx.world itself
+ */
+interface Entry {
+  name: string;
+  order: number;
+  kind: 'presenter' | 'adapter' | 'keep';
+  inputs: readonly string[];
+  sys: System;
+  create: (ctx: Ctx) => System | Promise<System>;
+}
+const systems: Entry[] = [];
 let post: Post | null = null;
 let cinematic: { DURATION: number; applyCinematic(t: number, ctx: Ctx): void } | null = null;
+/** The live world: the last committed one (null until the boot commit). */
+let world: World | null = null;
 
 function resize() {
   const w = window.innerWidth;
@@ -67,24 +90,26 @@ function frame(dt: number) {
   else ctx.renderer.render(ctx.scene, ctx.camera);
 }
 
-// Systems: every file in src/systems default-exports `(ctx) => System | Promise<System>`,
-// optionally with `export const order = n` (lower updates first; default 0) and `export const persistent = true`
-// (not rebuilt by setPlanet).
-type SystemModule = { default: (ctx: Ctx) => System | Promise<System>; order?: number; persistent?: boolean };
+// Systems: every file in src/systems default-exports `(ctx) => System | Promise<System>`, optionally with
+// `export const order = n` (lower updates first; default 0), `export const persistent = true` (a runtime
+// system, never rebuilt) and `export const inputs = [...]` (what an adapted plain system depends on:
+// 'planet' = any change (default), 'radius'). A system that returns a Presenter declares its own inputs.
+type SystemModule = { default: (ctx: Ctx) => System | Promise<System>; order?: number; persistent?: boolean; inputs?: string[] };
 const systemMods = Object.entries(import.meta.glob('./systems/*.ts'))
   .map(([path, load]) => ({ name: path.slice('./systems/'.length, -3), load: load as () => Promise<SystemModule> }))
   .filter((m) => !only || only.includes(m.name));
 
-/** Create the systems (all of them, or only the ones that are not persistent) concurrently, in load order. */
-async function createSystems(worldOnly: boolean) {
+/** Load every system module and create its system, in load order. Presenters are not mounted yet. */
+async function createSystems() {
   const loaded = await Promise.all(
     systemMods.map(async (m) => {
       try {
         const mod = await m.load();
-        if (worldOnly && mod.persistent) return null;
         const sys = (await mod.default(ctx)) ?? {};
+        const kind = mod.persistent ? 'keep' : isPresenter(sys) ? 'presenter' : 'adapter';
+        const inputs = kind === 'presenter' ? (sys as Presenter).inputs : mod.inputs ?? ['planet'];
         ctx.systems[m.name] = sys;
-        return { name: m.name, order: mod.order ?? 0, keep: !!mod.persistent, sys };
+        return { name: m.name, order: mod.order ?? 0, kind, inputs, sys, create: mod.default } as Entry;
       } catch (e) {
         fail(`system "${m.name}" failed to load: ${(e as Error)?.stack ?? e}`);
         return null;
@@ -95,37 +120,110 @@ async function createSystems(worldOnly: boolean) {
   systems.sort((a, b) => a.order - b.order);
 }
 
+/** The layers the loaded presenters show (World.generate adds their upstream). */
+const wantedLayers = () => [...new Set(systems.filter((s) => s.kind === 'presenter').flatMap((s) => s.inputs))];
+
+/** What the last commit did, for tools (rebuild-bench, equivalence in the page). */
+export interface CommitInfo {
+  /** Per layer: built or carried, why, ms. */
+  layers: World['log'];
+  /** Systems mounted (presenters) or created again (adapters). */
+  remounted: string[];
+  /** The commit step alone (mounts, swap, runtime notifications), ms. */
+  commitMs: number;
+  full: false | string;
+}
+let lastCommit: CommitInfo | null = null;
+
 /**
- * Replace the planet: dispose every world system (everything but the persistent ones, e.g. the player), free
- * the old planet's GPU resources, fit camera / shadows / atmosphere to the new one and rebuild the world.
- * Calls are queued behind boot and behind each other, so overlapping calls run one after the other.
+ * Step 4 of the update lifecycle (docs/implementation-plan.md, section 3.5): make `next` the live world in
+ * one go, between two frames. Presenters whose inputs were rebuilt mount the new data (building the new
+ * objects before letting go of the old ones); adapted plain systems whose inputs changed are created again
+ * before the old ones are disposed; the runtime hears about it last, through ctx.world.onCommit. Never
+ * throws: a failing system is reported and the rest of the world still commits.
+ */
+function commit(next: World) {
+  const t0 = performance.now();
+  const prev = world;
+  const rebuilt = next.rebuilt;
+  const changed = (input: string) =>
+    !prev ||
+    (input === 'planet' ? !isNoChange(next.change) : input === 'radius' ? prev.planet.radius !== next.planet.radius : rebuilt.has(input));
+  const guard = (name: string, what: string, fn: () => void) => {
+    try {
+      fn();
+    } catch (e) {
+      fail(`system "${name}" failed to ${what}: ${(e as Error)?.stack ?? e}`);
+    }
+  };
+
+  ctx.planet = next.planet;
+  fitToPlanet(ctx);
+  setAtmosphereRadius(next.planet.radius);
+  const remounted: string[] = [];
+  const replaced: System[] = [];
+  for (const s of systems) {
+    // keep: runtime, follows onCommit. Adapters were created against this spec just before the boot commit.
+    if (s.kind === 'keep' || (s.kind === 'adapter' && !prev) || !s.inputs.some(changed)) continue;
+    remounted.push(s.name);
+    if (s.kind === 'presenter') {
+      const data = Object.fromEntries(s.inputs.map((id) => [id, next.get(id)]));
+      guard(s.name, 'mount', () => (s.sys as Presenter).mount(ctx, data));
+      continue;
+    }
+    // adapter: build the new system, then let go of the old one (its programs stay referenced meanwhile)
+    guard(s.name, 'rebuild', () => {
+      const made = s.create(ctx);
+      const swap = (sys: System) => {
+        replaced.push(s.sys);
+        s.sys = sys ?? {};
+        ctx.systems[s.name] = s.sys;
+        s.sys.resize?.(window.innerWidth, window.innerHeight);
+      };
+      if (made instanceof Promise) made.then(swap, (e) => fail(`system "${s.name}" failed to rebuild: ${e?.stack ?? e}`));
+      else swap(made);
+    });
+  }
+  for (const old of replaced) guard('(old)', 'dispose', () => old.dispose?.());
+
+  world = next;
+  const village = next.has('villageLayout') ? next.get<VillageLayout>('villageLayout') : null;
+  const forest = next.has('forestPlacement') ? next.get<ForestPlacement>('forestPlacement') : null;
+  const prevPlanet = live.planet;
+  live.commit(next.planet, generatedColliders(village, forest), next.change);
+  prevPlanet.dispose(next.planet);
+  lastCommit = { layers: next.log, remounted, commitMs: performance.now() - t0, full: next.change.full };
+}
+
+/**
+ * Apply a spec: validate and generate the next world from the live one (only the layers the edit reaches
+ * are built; this may throw, and then the live world is untouched), then commit it. Calls are queued
+ * behind boot and behind each other, so overlapping calls run one after the other.
  */
 let planetQueue: Promise<void> | null = null;
-function setPlanet(spec: PlanetSpec): Promise<void> {
+function applySpec(spec: PlanetSpec): Promise<void> {
   const run = async () => {
-    const next = new Planet(migrateSpec(spec)); // validates the spec before anything is torn down
-    for (const s of systems.filter((s) => !s.keep).reverse()) {
-      try {
-        s.sys.dispose?.();
-      } catch (e) {
-        fail(`system "${s.name}" failed to dispose: ${(e as Error)?.stack ?? e}`);
-      }
-      delete ctx.systems[s.name];
-    }
-    for (let i = systems.length - 1; i >= 0; i--) if (!systems[i].keep) systems.splice(i, 1);
-    ctx.planet.dispose();
-    ctx.planet = next;
-    ctx.clearGlows();
-    fitToPlanet(ctx);
-    setAtmosphereRadius(next.radius);
-    await createSystems(true);
-    resize();
+    commit(World.generate(spec, { prev: world, layers: wantedLayers() }));
   };
   return (planetQueue = (planetQueue ?? tp.ready).then(run, run));
 }
 
+/** Compile, while idle after boot, the shader variants a later edit may need (the first covers prompt). */
+async function precompileVariants() {
+  await new Promise((r) => setTimeout(r, 0));
+  for (const s of systems) {
+    if (s.kind !== 'presenter' || !(s.sys as Presenter).precompile) continue;
+    try {
+      await (s.sys as Presenter).precompile!(ctx);
+    } catch (e) {
+      fail(`system "${s.name}" failed to precompile: ${(e as Error)?.stack ?? e}`);
+    }
+  }
+}
+
 async function boot() {
-  await createSystems(false);
+  await createSystems();
+  commit(World.generate(DEFAULT_SPEC, { layers: wantedLayers() }));
 
   if (!params.has('nopost')) {
     const postMods = import.meta.glob('./render/post.ts');
@@ -133,6 +231,7 @@ async function boot() {
     if (load) {
       try {
         post = ((await load()) as { createPost(ctx: Ctx): Post }).createPost(ctx);
+        ctx.sceneTarget = post.target;
       } catch (e) {
         fail(`post failed to load: ${(e as Error)?.stack ?? e}`);
       }
@@ -237,8 +336,18 @@ const tp = {
   defaultSpec(): PlanetSpec {
     return structuredClone(DEFAULT_SPEC);
   },
-  /** Swap the planet and rebuild the world (see setPlanet above). Resolves once the new world is built. */
-  setPlanet,
+  /** Apply a spec: generate the next world from the live one and commit it (see applySpec). Resolves once it is live. */
+  setPlanet: applySpec,
+  /** The live World (spec, planet, layer outputs). */
+  get world() {
+    return world;
+  },
+  /** What the last commit built, carried and remounted. */
+  get lastCommit() {
+    return lastCommit;
+  },
+  /** Resolves when the idle work after boot is done (shader variants precompiled). */
+  idle: null as unknown as Promise<void>,
   /** Prompt -> Planet (dev server only): ask Claude to change the world, as the in-game panel does. */
   prompt: (text: string) => promptPlanet.submit(text),
   /** Revert the last Prompt -> Planet change. */
@@ -248,9 +357,10 @@ const tp = {
     return { calls: i.render.calls, triangles: i.render.triangles, programs: i.programs?.length ?? 0, geometries: i.memory.geometries, textures: i.memory.textures };
   },
 };
-const promptPlanet = new PromptPlanet(ctx, setPlanet);
+const promptPlanet = new PromptPlanet(ctx, applySpec);
 tp.ready = boot().then(() => {
   if (mode === 'play') mountPromptPanel(promptPlanet);
 });
+tp.idle = tp.ready.then(precompileVariants);
 (window as unknown as { __tp: typeof tp }).__tp = tp;
 export type ToolApi = typeof tp;

@@ -6,7 +6,7 @@
 // pass uses a matching customDepthMaterial so shadows sway with them.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { disposeObjects, type Ctx, type System } from '../core/context';
+import { disposeObjects, type Ctx, type Presenter } from '../core/context';
 import { applyPlanetLighting, planetUniforms } from '../core/lighting';
 import { createNoise, rng } from '../core/noise';
 import { uprightQuaternion, type Feature, type Planet } from '../core/planet';
@@ -22,11 +22,6 @@ const GLADE = 7;
 
 /** Noise for the shapes of the tree / bush / rock meshes. Fixed seed: shapes do not change with the planet. */
 const { simplex3 } = createNoise(1337);
-
-export interface ForestSystem extends System {
-  /** xyz world positions of every tree trunk base (ground level). */
-  getTreePositions(): Float32Array;
-}
 
 // -------------------------------------------------------------------------------------------------
 // Geometry (all built at unit height for trees, unit radius for bushes / rocks)
@@ -584,70 +579,89 @@ function instanced(geo: THREE.BufferGeometry, mat: THREE.Material, list: Inst[],
   return mesh;
 }
 
+export type ForestPlacement = ReturnType<typeof buildForest>;
+
 /**
- * The village's solid footprints (houses, lighthouse, windmill, lamps...), so nothing grows through them.
- * The village system is created concurrently with us; wait for it (bounded) instead of importing it,
- * so a broken village file can't take the forest down.
+ * The `forestPlacement` layer: trees, bushes and rocks kept clear of `villageColliders` (the village
+ * layout's colliders, an explicit input: the forest never asks the village system), plus the trunk bases
+ * the player collides with. Pure: no scene, no ctx.
  */
-async function villageColliders(ctx: Ctx): Promise<Collider[]> {
-  if (!onlyHas('village')) return [];
-  for (let i = 0; i < 400; i++) {
-    const v = ctx.systems.village as { getColliders?: () => Collider[] } | undefined;
-    if (v) return v.getColliders?.().slice() ?? [];
-    await new Promise((r) => setTimeout(r, 10));
-  }
-  return []; // village failed to load: grow without it
-}
-
-export default async function createForest(ctx: Ctx): Promise<ForestSystem> {
-  const planet = ctx.planet;
-  const colliders = await villageColliders(ctx);
-  const t0 = performance.now();
-  const debugGround = wantsDebugGround(ctx.mode) && !onlyHas('grass') ? makeDebugGround(planet) : null;
-  if (debugGround) ctx.scene.add(debugGround);
-  const t1 = performance.now();
-  const { trees, bushes, rocks } = placeAll(planet, colliders);
-  const t2 = performance.now();
-
-  const group = new THREE.Group();
-  group.name = 'forest';
-  const tree = swayMaterials('pine', swayGLSL(0.004, 0.018, 0.004));
+export function buildForest(planet: Planet, villageColliders: readonly Collider[]) {
+  const { trees, bushes, rocks } = placeAll(planet, villageColliders.slice());
   const all: number[] = [];
-  PINES.forEach((v, i) => {
-    const mesh = instanced(pineGeometry(v, 100 + i * 17), tree.mat, trees[i], `pines-${i}`);
-    mesh.customDepthMaterial = tree.depth;
-    group.add(mesh);
-    for (const t of trees[i]) {
+  for (const list of trees)
+    for (const t of list) {
       // trunk base at ground level (instances are sunk 0.35)
       const g = t.pos.clone().normalize();
       planet.surfacePoint(g, g);
       all.push(g.x, g.y, g.z);
     }
-  });
-  const treePositions = new Float32Array(all);
+  return { trees, bushes, rocks, treePositions: new Float32Array(all), villageColliders: villageColliders.length };
+}
 
+export interface ForestPresenter extends Presenter<{ forestPlacement: ForestPlacement }> {
+  readonly inputs: readonly ['forestPlacement'];
+}
+
+/**
+ * Presents the forest placement as instanced meshes. The tree, bush and rock meshes and their materials do
+ * not depend on the planet; they are made once and kept across mounts (only the instances change).
+ */
+export default function createForest(ctx: Ctx): ForestPresenter {
+  const tree = swayMaterials('pine', swayGLSL(0.004, 0.018, 0.004));
   const bush = swayMaterials('bush', swayGLSL(0.004, 0.02, 0.006));
-  const bushMesh = instanced(bushGeometry(), bush.mat, bushes, 'bushes');
-  bushMesh.customDepthMaterial = bush.depth;
-  group.add(bushMesh);
-
   const rockMat = applyPlanetLighting(new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }), { key: 'forest-rock' });
-  group.add(instanced(rockGeometry(), rockMat, rocks, 'rocks'));
-  ctx.scene.add(group);
+  const pineGeos = PINES.map((v, i) => pineGeometry(v, 100 + i * 17));
+  const bushGeo = bushGeometry();
+  const rockGeo = rockGeometry();
+  let group: THREE.Group | null = null;
+  let debugGround: THREE.Object3D | null = null;
 
-  floraStat('forest', {
-    trees: trees.map((t) => t.length),
-    bushes: bushes.length,
-    rocks: rocks.length,
-    groundMs: Math.round(t1 - t0),
-    placeMs: Math.round(t2 - t1),
-    colliders: colliders.length,
-  });
+  /** Take a mount's instances out and free their instance buffers; the shared meshes and materials stay. */
+  const release = (g: THREE.Group) => {
+    g.removeFromParent();
+    for (const m of g.children) (m as THREE.InstancedMesh).dispose();
+  };
+
   return {
-    getTreePositions: () => treePositions,
-    dispose() {
-      disposeObjects(group);
+    inputs: ['forestPlacement'],
+    mount(c, { forestPlacement }) {
+      const planet = c.planet;
+      const { trees, bushes, rocks } = forestPlacement;
+      const ground = wantsDebugGround(c.mode) && !onlyHas('grass') ? makeDebugGround(planet) : null;
+      const next = new THREE.Group();
+      next.name = 'forest';
+      PINES.forEach((_, i) => {
+        const mesh = instanced(pineGeos[i], tree.mat, trees[i], `pines-${i}`);
+        mesh.customDepthMaterial = tree.depth;
+        next.add(mesh);
+      });
+      const bushMesh = instanced(bushGeo, bush.mat, bushes, 'bushes');
+      bushMesh.customDepthMaterial = bush.depth;
+      next.add(bushMesh);
+      next.add(instanced(rockGeo, rockMat, rocks, 'rocks'));
+
+      if (ground) c.scene.add(ground);
+      c.scene.add(next);
+      if (group) release(group);
       if (debugGround) disposeObjects(debugGround);
+      group = next;
+      debugGround = ground;
+
+      floraStat('forest', {
+        trees: trees.map((t) => t.length),
+        bushes: bushes.length,
+        rocks: rocks.length,
+        colliders: forestPlacement.villageColliders,
+      });
+    },
+    dispose() {
+      if (group) release(group);
+      if (debugGround) disposeObjects(debugGround);
+      group = null;
+      debugGround = null;
+      for (const g of [...pineGeos, bushGeo, rockGeo]) g.dispose();
+      for (const m of [tree.mat, tree.depth, bush.mat, bush.depth, rockMat]) m.dispose();
     },
   };
 }

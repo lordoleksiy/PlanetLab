@@ -34,3 +34,5 @@ jobs:
       - run: node tools/world-check.mjs
       # spec versioning, diffSpecs / ChangeSet domains against the real height and biome functions, hash32
       - run: node tools/spec-check.mjs
+      # incremental == full: an edit generated from the live world equals a scratch build, byte for byte
+      - run: node tools/equiv-check.mjs

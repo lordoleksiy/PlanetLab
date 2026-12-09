@@ -16,7 +16,7 @@ import { Hud } from '../ui/hud';
 import { Ambience } from '../audio/ambience';
 
 export const order = -10;
-/** Survives setPlanet: the player follows ctx.planet and respawns when it changes. */
+/** Survives every commit: the player follows the world through ctx.world.onCommit. */
 export const persistent = true;
 
 const BLEND_TIME = 2.2;
@@ -61,8 +61,15 @@ export default function createPlayer(ctx: Ctx): PlayerSystem {
   const params = new URLSearchParams(location.search);
   const autoplay = params.has('autoplay');
   const cam = ctx.camera;
-  const colliders = new ColliderSet();
+  const colliders = new ColliderSet(ctx.world);
   ctl.colliders = colliders.near;
+  // R3: react to commits. On another planet respawn there; on the same one, edited (same seed and radius),
+  // stay put and stand on the new ground. Either way look at the colliders afresh.
+  ctx.world.onCommit(({ prevPlanet }) => {
+    planet = ctx.world.planet;
+    ctl.setPlanet(planet, planet.spec.seed === prevPlanet.spec.seed && planet.radius === prevPlanet.radius);
+    colliders.reset();
+  });
 
   type Screen = 'title' | 'blend' | 'play' | 'pause';
   let screen: Screen = 'title';
@@ -209,7 +216,7 @@ export default function createPlayer(ctx: Ctx): PlayerSystem {
         if (lookPerStep) ctl.look(lookPerStep[0], lookPerStep[1]);
         ctl.step(dt, m);
         m.jump = false;
-        colliders.update(ctx, (clock += dt), ctl.pos);
+        colliders.update((clock += dt), ctl.pos);
       }
       sys.flying = ctl.flying;
       sys.altitude = Math.max(0, ctl.altitude);
@@ -264,14 +271,6 @@ export default function createPlayer(ctx: Ctx): PlayerSystem {
 
   let lastMode = '';
   sys.update = (c) => {
-    if (c.planet !== planet) {
-      // the world was rebuilt: on another planet respawn there; on the same one, edited (same seed and
-      // radius), stay put. Either way collect the colliders afresh.
-      const edited = c.planet.spec.seed === planet.spec.seed && c.planet.radius === planet.radius;
-      planet = c.planet;
-      ctl.setPlanet(planet, edited);
-      colliders.reset();
-    }
     const dt = Math.min(Math.max(c.dt, 0), 0.05);
     clock += dt;
     hud.tick(dt);
@@ -291,7 +290,7 @@ export default function createPlayer(ctx: Ctx): PlayerSystem {
     if (!debug.freeze && screen !== 'pause') {
       if (screen === 'play' || screen === 'blend') ctl.look(lx, ly);
       ctl.step(dt, screen === 'play' || (screen === 'blend' && blendT > BLEND_TIME * 0.8) ? input.read(move) : idle);
-      colliders.update(c, clock, ctl.pos);
+      colliders.update(clock, ctl.pos);
     }
     sys.flying = ctl.flying;
     sys.altitude = Math.max(0, ctl.altitude);
