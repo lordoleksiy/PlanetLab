@@ -10,6 +10,7 @@ import type { ForestPlacement } from './systems/forest';
 import type { VillageLayout } from './systems/village';
 import { setAtmosphereRadius } from './sky/atmosphere';
 import { mountPromptPanel, PromptPlanet } from './ui/promptPanel';
+import type { PlayerSystem } from './systems/player';
 
 // ---------------------------------------------------------------------------------------------
 // URL parameters
@@ -349,7 +350,10 @@ const tp = {
   /** Resolves when the idle work after boot is done (shader variants precompiled). */
   idle: null as unknown as Promise<void>,
   /** Prompt -> Planet (dev server only): ask Claude to change the world, as the in-game panel does. */
-  prompt: (text: string) => promptPlanet.submit(text),
+  prompt: (text: string) => {
+    promptPlanet.aim(); // "here" = whatever the camera's centre points at, as in the game
+    return promptPlanet.submit(text);
+  },
   /** Revert the last Prompt -> Planet change. */
   undo: () => promptPlanet.undo(),
   info() {
@@ -359,7 +363,7 @@ const tp = {
 };
 const promptPlanet = new PromptPlanet(ctx, applySpec);
 tp.ready = boot().then(() => {
-  if (mode === 'play') mountPromptPanel(promptPlanet);
+  if (mode === 'play') mountPromptPanel(promptPlanet, { chat: (on) => (ctx.systems.player as PlayerSystem | undefined)?.chat?.(on) });
 });
 tp.idle = tp.ready.then(precompileVariants);
 (window as unknown as { __tp: typeof tp }).__tp = tp;

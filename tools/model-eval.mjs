@@ -38,7 +38,7 @@ const k = toV.reduce((s, x, i) => s + x * here[i], 0);
 const t = norm(toV.map((x, i) => x - k * here[i]));
 const ang = 25 / DEFAULT_SPEC.radius;
 const ahead = norm(here.map((x, i) => x * Math.cos(ang) + t[i] * Math.sin(ang)));
-const player = { dir: here, ahead };
+const player = { dir: here, target: ahead, targetDist: 25 };
 
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 if (!same(P.sanitize(P.toWire(DEFAULT_SPEC)), DEFAULT_SPEC)) throw new Error('wire round trip changes DEFAULT_SPEC');

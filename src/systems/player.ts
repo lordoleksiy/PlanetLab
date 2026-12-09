@@ -28,6 +28,12 @@ export interface PlayerSystem extends System {
   position: THREE.Vector3;
   flying: boolean;
   altitude: number;
+  /**
+   * The prompt box opened (true) or closed (false). Opening frees the mouse without pausing: the world
+   * keeps running and the player just stands (or hovers) still while they type. Closing takes the mouse
+   * back, or asks for a click when the browser will not lock it without one (closing with Esc).
+   */
+  chat?(on: boolean): void;
   debug?: PlayerDebug;
 }
 
@@ -79,6 +85,10 @@ export default function createPlayer(ctx: Ctx): PlayerSystem {
   let clock = 0;
   let wide = true;
   let lockRefused = false;
+  /** The prompt box is open: the mouse is free on purpose, so losing the lock is not a pause. */
+  let chatting = false;
+  /** After the prompt box closed the browser refused the lock (no user gesture): the next click takes it. */
+  let clickToLook = false;
   const orbitFrom = makePose();
   const eyePose = makePose();
   const move: MoveInput = { x: 0, y: 0, z: 0, run: false, jump: false };
@@ -98,13 +108,18 @@ export default function createPlayer(ctx: Ctx): PlayerSystem {
     onLockChange(locked) {
       if (locked) {
         lockRefused = false;
+        clickToLook = false;
         input.dragLook = false;
         if (screen === 'pause') setScreen('play');
-      } else if ((screen === 'play' || screen === 'blend') && !input.dragLook) {
+      } else if ((screen === 'play' || screen === 'blend') && !input.dragLook && !chatting && !clickToLook) {
         setScreen('pause');
       }
     },
     onLockError() {
+      if (clickToLook) {
+        hud.toast('Click to look around', 2.5);
+        return;
+      }
       if (screen === 'pause') {
         // Chrome refuses a re-lock for ~1 s after Esc.
         hud.pauseMessage('One moment, then click again');
@@ -123,12 +138,38 @@ export default function createPlayer(ctx: Ctx): PlayerSystem {
     else audio.resume();
   });
   window.addEventListener('keydown', (e) => {
-    if (e.code === 'Escape' && input.dragLook && (screen === 'play' || screen === 'blend')) setScreen('pause');
+    if (e.code === 'Escape' && (input.dragLook || clickToLook) && !chatting && (screen === 'play' || screen === 'blend')) setScreen('pause');
+  });
+
+  sys.chat = (on) => {
+    if (on) {
+      if (screen === 'title') return;
+      chatting = true;
+      clickToLook = false;
+      if (screen === 'pause') setScreen('play');
+      input.enabled = false;
+      input.release();
+      if (input.locked) document.exitPointerLock();
+      return;
+    }
+    if (!chatting) return;
+    chatting = false;
+    if (screen !== 'play' && screen !== 'blend') return;
+    input.enabled = true;
+    if (lockRefused || input.dragLook) return;
+    // closing on Enter (a user gesture) relocks at once; on Esc the browser wants a click first
+    clickToLook = true;
+    input.requestLock();
+  };
+  // the click that takes the mouse back after the prompt box closed
+  ctx.canvas.addEventListener('mousedown', () => {
+    if (clickToLook && !chatting && screen === 'play' && !input.locked) input.requestLock();
   });
 
   function setScreen(s: Screen) {
     screen = s;
-    input.enabled = s === 'play' || s === 'blend';
+    input.enabled = (s === 'play' || s === 'blend') && !chatting;
+    if (s !== 'play') clickToLook = false;
     if (s !== 'play' && s !== 'blend') input.release();
     hud.setScreen(s);
     if (s === 'pause') hud.pauseMessage(muted ? 'Sound is off  ·  press M to turn it on' : '');

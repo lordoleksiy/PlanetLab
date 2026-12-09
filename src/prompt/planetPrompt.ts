@@ -74,8 +74,11 @@ export interface PlanetRequest {
   spec: PlanetSpec;
   /** Earlier turns, oldest first: what the player asked and what was done. */
   history: { prompt: string; summary: string }[];
-  /** Where the player stands and a point ~25 m ahead of them (unit directions). */
-  player?: { dir: [number, number, number]; ahead: [number, number, number] };
+  /**
+   * Where the player stands and the point they aim at with the crosshair (unit directions), plus how far
+   * away that point is in metres. When the crosshair hits nothing (sky), target is ~25 m ahead.
+   */
+  player?: { dir: [number, number, number]; target: [number, number, number]; targetDist?: number };
 }
 export interface PlanetResponse {
   action: 'apply' | 'undo' | 'none';
@@ -95,7 +98,7 @@ The spec, field by field:
 - regions: local edits applied in order, each {label, dir, radius (metres along the surface), raise (metres: + mountain, - basin, 0 none), flatten (true pulls the ground to flattenTo metres above sea level), biome}. biome: keep (no repaint), ${REGION_BIOMES.join(', ')}. meadow clears snow/dry/wet/forest back to grass; forest grows pines; desert is dry ochre ground; snow; tundra is patchy snow on dry ground; swamp is bog with puddles in lowland; rock is bare stone. Typical: a mountain raise 6..14 radius 15..30; a lake raise -6 radius 10..20 (below sea level it fills with sea water); an island raise 4..6 in the sea; a plateau flatten true, flattenTo 5.
   A region changes ONLY what its fields say, inside its radius. Give each a short descriptive label in the player's language.
 
-Directions: every dir is [x, y, z] from the planet centre (any length). +y is north. To move d metres from direction u along the surface, rotate u by d / radius radians. Use the named places and the player's position you are given: "here" means the player's position, "there / ahead / in front" means the ahead point.
+Directions: every dir is [x, y, z] from the planet centre (any length). +y is north. To move d metres from direction u along the surface, rotate u by d / radius radians. Use the named places and the player's position you are given: "here / there / this spot / ahead / in front" all mean the TARGET point the player aims at with the crosshair, unless they clearly mean where they stand ("under me", "where I stand"). Centre local edits on the target.
 
 Rules:
 - Change only what the player asked for. For a local request append one region (or edit the one they refer to by label) and copy everything else exactly. For a planet-wide request change climate / sea / relief. For "a new planet / create a world ...", design a whole new spec (new seed, land, features, climate, regions as the description implies).
@@ -164,7 +167,9 @@ export function buildUserMessage(req: PlanetRequest): string {
   const context = [
     `Current spec:\n${JSON.stringify(toWire(s))}`,
     `Named places:\n${places.join('\n') || '(none)'}`,
-    req.player ? `Player stands at dir ${r4(req.player.dir)}; the point ~25 m ahead of them is dir ${r4(req.player.ahead)}.` : 'Player position unknown (title screen).',
+    req.player
+      ? `Player stands at dir ${r4(req.player.dir)}; they aim the crosshair at the TARGET dir ${r4(req.player.target)}${req.player.targetDist != null ? ` (${Math.round(req.player.targetDist)} m away)` : ''}.`
+      : 'Player position unknown (title screen).',
     req.history.length ? `Earlier in this session:\n${req.history.slice(-8).map((h) => `- "${h.prompt}" -> ${h.summary}`).join('\n')}` : '',
   ].filter(Boolean).join('\n\n');
   return `${context}\n\nPlayer says: ${req.prompt}`;
