@@ -138,7 +138,10 @@ export function sanitize(w: WireSpec): PlanetSpec {
     if (r.biome !== 'keep' && (REGION_BIOMES as readonly string[]).includes(r.biome)) out.biome = r.biome as RegionEdit['biome'];
     return out;
   });
+  // a fresh spec in the current shape; generators are not on the wire: the caller carries them
+  // (carryGenerators in core/planetSpec.ts)
   const spec: PlanetSpec = {
+    version: 2,
     seed: Math.round(cl(w.seed, -2147483648, 2147483647)),
     radius: R,
     terrain: { seaDepth: cl(w.seaDepth, 0.5, 25), relief: cl(w.relief, 0, 4), seaLevel: cl(w.seaLevel, -10, 10) },

@@ -87,7 +87,23 @@ export interface ClimateSpec {
   moisture: number;
 }
 
+/** Placement algorithm for grass and forest. `legacy-1` is today's; `cell-2` is planned (keyed per cell). */
+export type PlacementGenerator = 'legacy-1' | 'cell-2';
+
+/**
+ * Which version of each generator built this world. Part of the spec, so the same spec always gives the
+ * same world. Absent fields resolve to the oldest version (`legacy-1`) and are never filled in on load:
+ * only upgradeGenerators() changes them (docs/implementation-plan.md, section 5).
+ */
+export interface GeneratorVersions {
+  placement?: PlacementGenerator;
+}
+
 export interface PlanetSpec {
+  /** Shape version. Absent = 1 (the shape before versioning); migrateSpec() writes 2. */
+  version?: 2;
+  /** Generator versions. Absent = `legacy-1` everywhere. Never shown to the model. */
+  generators?: GeneratorVersions;
   /** Seeds the terrain noise (and the random continents). */
   seed: number;
   /** Sea-level radius in world units. */
@@ -121,6 +137,7 @@ export interface PlanetSpec {
 
 /** The original hand-made Tiny Planet. `new Planet(DEFAULT_SPEC)` reproduces it bit for bit. */
 export const DEFAULT_SPEC: PlanetSpec = {
+  version: 2,
   seed: 1337,
   radius: 60,
   terrain: { seaDepth: 7, relief: 1, seaLevel: 0 },
@@ -149,3 +166,78 @@ export const DEFAULT_SPEC: PlanetSpec = {
   },
   gridN: 192,
 };
+
+// ---------------------------------------------------------------------------------------------
+// Versioning (docs/implementation-plan.md, sections 3.7 and 5)
+// ---------------------------------------------------------------------------------------------
+
+/** The generators a fresh world would use. Only upgradeGenerators() moves a spec to them. */
+export const LATEST_GENERATORS = { placement: 'cell-2' } as const satisfies Required<GeneratorVersions>;
+
+/**
+ * Generator versions this build can actually run. A spec naming any other one is refused rather than
+ * built with a different algorithm, which would give a different world for the same spec. `cell-2` is
+ * added here by the phase that implements it.
+ */
+export const IMPLEMENTED_GENERATORS: { readonly [K in keyof GeneratorVersions]-?: readonly NonNullable<GeneratorVersions[K]>[] } = {
+  placement: ['legacy-1'],
+};
+
+/** Generator versions with the defaults filled in (what the builders should branch on). */
+export function resolveGenerators(spec: PlanetSpec): Required<GeneratorVersions> {
+  return { placement: spec.generators?.placement ?? 'legacy-1' };
+}
+
+/**
+ * Any stored or received spec -> the current shape. v1 (no `version`) -> v2 changes nothing that the world
+ * is built from: it only writes `version: 2`. It never adds, removes or changes `generators`, so an old
+ * planet keeps its algorithm. Idempotent. Throws on what it cannot read; deep validation of the fields is
+ * Planet's (new Planet(spec) throws on a bad radius, gridN, region...).
+ */
+export function migrateSpec(raw: unknown): PlanetSpec {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw new Error('PlanetSpec must be an object');
+  const r = raw as Record<string, unknown>;
+  const v = r.version ?? 1;
+  if (v !== 1 && v !== 2) throw new Error(`PlanetSpec.version ${JSON.stringify(v)} is not supported (this build reads 1 and 2)`);
+  const g = r.generators;
+  if (g !== undefined) {
+    if (!g || typeof g !== 'object' || Array.isArray(g)) throw new Error('PlanetSpec.generators must be an object');
+    for (const [k, id] of Object.entries(g)) {
+      const ok = (IMPLEMENTED_GENERATORS as Record<string, readonly string[]>)[k];
+      if (!ok) throw new Error(`PlanetSpec.generators.${k} is not a known generator`);
+      if (!ok.includes(id as string)) throw new Error(`PlanetSpec.generators.${k} = ${JSON.stringify(id)} is not available in this build (have: ${ok.join(', ')})`);
+    }
+  }
+  const out = structuredClone(r) as unknown as PlanetSpec;
+  if (v === 2) return out;
+  delete (out as { version?: unknown }).version;
+  // keep `version` first, like DEFAULT_SPEC and sanitize(), so JSON of equal specs is equal
+  return { version: 2, ...out };
+}
+
+/**
+ * The ONLY function that changes a spec's generators: moves every one to LATEST_GENERATORS. Called at one
+ * point, when Prompt -> Planet applies a model edit to a spec that is not on the latest generators, so the
+ * upgrade is a recorded, undoable spec change (section 5). Not called before `cell-2` exists.
+ */
+export function upgradeGenerators(spec: PlanetSpec): PlanetSpec {
+  return { ...structuredClone(spec), generators: { ...spec.generators, ...LATEST_GENERATORS } };
+}
+
+/** True when every generator of `spec` is already the latest. */
+export function onLatestGenerators(spec: PlanetSpec): boolean {
+  const g = resolveGenerators(spec);
+  return (Object.keys(LATEST_GENERATORS) as (keyof GeneratorVersions)[]).every((k) => g[k] === LATEST_GENERATORS[k]);
+}
+
+/**
+ * `next` with the generators of `prev`. The model never sees `generators` and sanitize() builds a fresh
+ * spec, so Prompt -> Planet carries them across every edit with this; without it the first edit would
+ * silently move a planet to the default generators.
+ */
+export function carryGenerators(prev: PlanetSpec, next: PlanetSpec): PlanetSpec {
+  const out = structuredClone(next);
+  delete out.generators;
+  if (prev.generators) out.generators = structuredClone(prev.generators);
+  return out;
+}

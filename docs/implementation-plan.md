@@ -383,6 +383,25 @@ Acceptance:
 - `migrateSpec` is idempotent and output-neutral (golden hashes unchanged).
 - `sanitize(toWire(s))` plus carried generators equals `s`.
 
+Done on `feature/world-phase1`; checked by `tools/spec-check.mjs` (in CI). Decisions made while building it:
+
+- **Labels are not content.** The region LCS compares everything but `label` (it feeds nothing), so a
+  rename is no change.
+- **`migrateSpec` refuses generators this build cannot run** (`IMPLEMENTED_GENERATORS`; `cell-2` is
+  added by phase 5). A spec naming `cell-2` is never built with `legacy-1` by mistake.
+- **`cover: all` when the covers path switches on or off** (`climate` or the first / last region): the
+  terrain builds its cover attribute and shader variant only then. So the first region on a planet
+  without covers (every bench edit from DEFAULT) has `cover: all`, like a climate edit; phases 2-4 must
+  treat a `cover`-only `all` as the cheap climate path, not as the `domainFraction > 0.35` fallback.
+- **The domains are checked against `Planet` itself**, not only against the table: for every suite edit
+  and region case, heights outside `height` and every `biomeAt` weight outside `biome` ∪ `cover` are
+  the same IEEE values, at random points and just outside every rim (1e-9 relative). That includes the
+  `1.15·a` biome jitter bound.
+- `domainFraction` is an upper bound (sum of caps after dropping contained ones), the safe side for the
+  fallback.
+- The bench shows no change (phase 1 adds only `migrateSpec` to `setPlanet`); the machine's slow state
+  was checked by running the phase 0 code back to back (undo: 4.9 s vs 5.1 s median, same layer times).
+
 ### Phase 2: lifecycle, presenters, explicit dependencies (size M-L)
 
 - `World` + `applySpec` with the lifecycle of 3.5; `setPlanet` becomes a thin wrapper. To begin with,
@@ -647,4 +666,4 @@ No mobile checks are gates. Performance on phones is measured when the controls 
 
 ## 13. Start here
 
-Phase 0 is closed. Next: phase 1 (spec versioning and ChangeSet), on a branch from `feature/world-phase0`.
+Phases 0 and 1 are done. Next: phase 2 (lifecycle, presenters, explicit dependencies), on a branch from `feature/world-phase1`.
