@@ -25,7 +25,7 @@ Node 20.19.0 (V8 11.3.244.8), headless Chromium 158.0.8127.18 (Playwright).
 | default heights sha unchanged | **met** in Node | `3b4673d9173e…` (planet-check and world-check) |
 | bench reproduces incremental-edits.md within ±15% | **partly met** | big parts and `setPlanet` within ±15% in warm runs; small parts 16-23% faster; the laptop has a slow state (`docs/bench/phase0-baseline.md`) |
 | `planet-check --gpu` screenshots unchanged | **met** (within the GPU's run-to-run noise) | see "Screenshots" below |
-| CI `checks.yml`: typecheck + world-check, no GPU | **written, run locally only** | every step passes on Windows / Node 20.19.0; not yet run on GitHub's Linux runner |
+| CI `checks.yml`: typecheck + world-check, no GPU | **met** | passes locally (Windows) and on GitHub's ubuntu runner, Node 20.19.0 / V8 11.3.244.8: run 48202069399, 327/327 identical |
 | section 7 gates: typecheck, golden hashes, planet-check --gpu, player-test | **met** | below |
 
 ### The pure move changed nothing
@@ -103,9 +103,9 @@ texture counts after every swap. Reviewed by eye: default village, covers, noVil
    file to another Node version is a reviewed golden update, never an automatic one. Making the world
    engine-independent would need deterministic replacements for `Math.exp/tan/pow/sin/cos/acos/log`
    (an output change, so a new generator version under D1). That is a decision, not part of phase 0.
-2. **CI has not run on GitHub yet** (nothing is pushed). V8 11.3's `Math` is V8's own code, so
-   Linux and Windows should agree, but that is unverified. It can be checked locally in a Linux container
-   (Docker is installed but stopped; it would need the `node:20.19.0` image) or by pushing the branch.
+2. **Linux and Windows agree** for Node 20.19 (CI run 48202069399 on ubuntu: 327/327 identical). The
+   run carries a GitHub notice that the actions themselves (checkout, setup-node, pnpm/action-setup v4)
+   are forced from Node 20 to Node 24; it does not touch the Node 20.19.0 that runs the checks.
 3. **The bench has a bimodal machine state** (~1.6x slower runs of reps on this laptop). The baseline
    records `min` and slow-rep counts, and how to read them. The ±15% criterion is only partly met for that
    reason; the bench was not rerun for this audit.
