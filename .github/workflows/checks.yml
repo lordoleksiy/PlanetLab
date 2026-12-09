@@ -1,0 +1,34 @@
+name: Checks
+
+# Typecheck plus the CPU-only world checks: no GPU and no browser on the runner.
+# The GPU checks (planet-check --gpu, player-test, world-check --browser, rebuild-bench) run locally on the
+# RTX machine: tools/browser.mjs refuses software rasterisers on purpose.
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          # Pinned: tools/golden/world-hashes.json was made with Node 20.19 (V8 11.3). V8's Math.exp / tan /
+          # pow / sin ... differ in the last bit between V8 versions, so another Node can change the hashes
+          # without any change in the code. Change this only together with a reviewed golden update.
+          node-version: 20.19.0
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm typecheck
+      # default planet heights still bit-identical to the original hand-made planet (node part only)
+      - run: node tools/planet-check.mjs
+      # every generated array of DEFAULT + the planet-check examples against the golden hashes
+      - run: node tools/world-check.mjs
