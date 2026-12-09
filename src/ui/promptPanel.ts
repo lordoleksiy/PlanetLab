@@ -83,18 +83,111 @@ export class PromptPlanet {
     return this.history.slice();
   }
 
-  /** The player's position and the point ~25 m ahead, or nothing when the camera is far off the ground. */
-  private player() {
+  /** Where the crosshair points, captured by aim() when the prompt box opens; sent with the next prompt. */
+  private aimed: NonNullable<PlanetRequest['player']> | undefined;
+  private marker: THREE.Mesh | undefined;
+
+  /**
+   * Cast a ray from the screen centre (the crosshair) onto the planet: the ground, or the sea surface.
+   * Returns the hit point and its distance, or nothing when the crosshair is on the sky.
+   */
+  private cast(): { point: THREE.Vector3; dist: number } | undefined {
+    const cam = this.ctx.camera;
+    const planet = this.ctx.planet;
+    const R = planet.radius;
+    const o = cam.position;
+    const d = cam.getWorldDirection(new THREE.Vector3());
+    // clearance of a point above the ground (or the sea, whichever is higher)
+    const p = new THREE.Vector3();
+    const above = (t: number) => {
+      p.copy(o).addScaledVector(d, t);
+      const l = p.length();
+      return l - R - Math.max(0, planet.heightAtXYZ(p.x / l, p.y / l, p.z / l));
+    };
+    // start where the ray enters a shell that holds every mountain, end where it leaves the planet
+    const top = R + 40;
+    const b = o.dot(d);
+    const disc = b * b - (o.lengthSq() - top * top);
+    if (disc < 0) return undefined;
+    let t = Math.max(0, -b - Math.sqrt(disc));
+    const tEnd = -b + Math.sqrt(disc);
+    let prev = t;
+    let h = above(t);
+    while (t < tEnd) {
+      if (h <= 0) {
+        // bisect between the last clear sample and this one
+        let lo = prev;
+        let hi = t;
+        for (let i = 0; i < 18; i++) {
+          const m = (lo + hi) / 2;
+          if (above(m) > 0) lo = m;
+          else hi = m;
+        }
+        p.copy(o).addScaledVector(d, hi);
+        return { point: p.clone(), dist: hi };
+      }
+      prev = t;
+      t += Math.min(6, Math.max(0.15, h * 0.4));
+      h = above(t);
+    }
+    return undefined;
+  }
+
+  /**
+   * Capture what the player is aiming at, for the next prompt, and mark it on the ground.
+   * Off the ground and aiming at the sky: no player context at all.
+   */
+  aim(): { dist: number } | undefined {
     const cam = this.ctx.camera;
     const R = this.ctx.planet.radius;
-    if (cam.position.length() > R + 40) return undefined;
     const dir = cam.position.clone().normalize();
-    const fwd = cam.getWorldDirection(new THREE.Vector3());
-    fwd.addScaledVector(dir, -fwd.dot(dir));
-    if (fwd.lengthSq() < 1e-6) fwd.copy(tangentFrame(dir).north);
-    fwd.normalize();
-    const ahead = dir.clone().applyAxisAngle(new THREE.Vector3().crossVectors(dir, fwd).normalize(), 25 / R);
-    return { dir: dir.toArray() as [number, number, number], ahead: ahead.toArray() as [number, number, number] };
+    const hit = this.cast();
+    let target: THREE.Vector3;
+    let dist: number | undefined;
+    if (hit) {
+      target = hit.point.clone().normalize();
+      dist = hit.dist;
+    } else {
+      if (cam.position.length() > R + 40) {
+        this.aimed = undefined;
+        this.mark(undefined);
+        return undefined;
+      }
+      // sky: fall back to ~25 m ahead along the ground
+      const fwd = cam.getWorldDirection(new THREE.Vector3());
+      fwd.addScaledVector(dir, -fwd.dot(dir));
+      if (fwd.lengthSq() < 1e-6) fwd.copy(tangentFrame(dir).north);
+      fwd.normalize();
+      target = dir.clone().applyAxisAngle(new THREE.Vector3().crossVectors(dir, fwd).normalize(), 25 / R);
+    }
+    const v = (x: THREE.Vector3) => x.toArray().map((n) => +n.toFixed(5)) as [number, number, number];
+    this.aimed = { dir: v(dir), target: v(target), targetDist: dist };
+    this.mark(hit ? target : undefined);
+    return hit ? { dist: hit.dist } : undefined;
+  }
+
+  /** Show (or hide) the ring on the ground at the aimed point. */
+  mark(dir: THREE.Vector3 | undefined) {
+    if (!dir) {
+      if (this.marker) this.marker.visible = false;
+      return;
+    }
+    if (!this.marker) {
+      const mat = new THREE.MeshBasicMaterial({ color: 0xffcf8a, transparent: true, opacity: 0.9, depthTest: false, depthWrite: false, side: THREE.DoubleSide, fog: false });
+      this.marker = new THREE.Mesh(new THREE.RingGeometry(1.1, 1.5, 48).rotateX(-Math.PI / 2), mat);
+      this.marker.renderOrder = 999;
+      this.marker.frustumCulled = false;
+    }
+    if (this.marker.parent !== this.ctx.scene) this.ctx.scene.add(this.marker);
+    const planet = this.ctx.planet;
+    const R = planet.radius;
+    const n = dir.clone().normalize();
+    this.marker.position.copy(n).multiplyScalar(R + Math.max(0, planet.heightAt(n)) + 0.25);
+    this.marker.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), n);
+    // keep it readable from afar
+    const d = this.marker.position.distanceTo(this.ctx.camera.position);
+    this.marker.scale.setScalar(Math.max(1, d / 25));
+    this.marker.visible = true;
   }
 
   async undo(status: Status = () => {}): Promise<PromptResult> {
@@ -127,7 +220,7 @@ export class PromptPlanet {
     const who = settings.key ? OPENROUTER_MODELS.find((m) => m.id === settings.model)!.label : 'Claude';
     status(`${who} is thinking…`, 'busy');
     try {
-      const out = await askModel({ prompt, spec: this.ctx.planet.spec, history: this.history, player: this.player() });
+      const out = await askModel({ prompt, spec: this.ctx.planet.spec, history: this.history, player: this.aimed });
       const thinkS = (performance.now() - t0) / 1000;
 
       if (out.action === 'undo') {
@@ -154,6 +247,7 @@ export class PromptPlanet {
       throw e;
     } finally {
       this.busy = false;
+      this.mark(undefined);
       this.onChange();
     }
   }
@@ -208,10 +302,15 @@ const CSS = /* css */ `
 
 /**
  * The on-screen UI (play mode only): a "Reshape" button in the corner. It (or Enter in the game) opens
- * the prompt box; sending closes it again, and progress and the result show in a small toast above the
+ * the prompt box, aimed at the spot under the crosshair, without pausing the game; sending closes it again, and progress and the result show in a small toast above the
  * button, with Undo on it after a change. Esc or ✕ closes the box.
  */
-export function mountPromptPanel(logic: PromptPlanet): void {
+export interface PanelHooks {
+  /** The box opened / closed: free the mouse without pausing, then take it back. */
+  chat?(on: boolean): void;
+}
+
+export function mountPromptPanel(logic: PromptPlanet, hooks: PanelHooks = {}): void {
   const style = document.createElement('style');
   style.textContent = CSS;
   document.head.appendChild(style);
@@ -302,12 +401,19 @@ export function mountPromptPanel(logic: PromptPlanet): void {
     showToast(text, kind, withUndo && kind === 'ok' && logic.canUndo);
   };
 
+  const aimNote = root.querySelector<HTMLDivElement>('.tp-pp-hint')!;
   const open = () => {
-    if (document.pointerLockElement) document.exitPointerLock();
+    if (hooks.chat) hooks.chat(true);
+    else if (document.pointerLockElement) document.exitPointerLock();
     hideToast();
     root.hidden = false;
     opener.hidden = true;
-    if (!logic.busy && statusEl.dataset.kind !== 'error') status(describe(), 'ok');
+    if (!logic.busy) {
+      // "here" is wherever the crosshair points right now (ringed on the ground)
+      const hit = logic.aim();
+      aimNote.textContent = `${hit ? `Here = the ringed spot, ${Math.round(hit.dist)} m away` : 'Aim the crosshair at the ground to pick a spot'} · Enter: send · Esc: close`;
+      if (statusEl.dataset.kind !== 'error') status(describe(), 'ok');
+    }
     input.focus();
   };
   const close = () => {
@@ -316,6 +422,8 @@ export function mountPromptPanel(logic: PromptPlanet): void {
     setBox.hidden = true;
     (document.activeElement as HTMLElement | null)?.blur?.();
     if (logic.busy) showToast(statusEl.textContent ?? '', 'busy', false);
+    else logic.mark(undefined);
+    hooks.chat?.(false);
   };
 
   const showSettings = (on: boolean) => {
@@ -395,7 +503,7 @@ export function mountPromptPanel(logic: PromptPlanet): void {
     }
   });
   input.addEventListener('keyup', (e) => e.stopPropagation());
-  // Enter from the game opens the box (and releases the mouse, which pauses the game); Esc closes it
+  // Enter from the game opens the box (the mouse is freed, the game keeps running); Esc closes it
   window.addEventListener('keydown', (e) => {
     if (e.key === 'Enter' && root.hidden) {
       e.preventDefault();
