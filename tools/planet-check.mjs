@@ -9,29 +9,10 @@ import crypto from 'node:crypto';
 import path from 'node:path';
 import fs from 'node:fs';
 import { withSrc } from './lib/ssr.mjs';
+import { EXAMPLES } from './lib/specs.mjs';
 
 /** sha256 of the DEFAULT_SPEC height grid as baked before PlanetSpec existed (commit 060f57c). */
 const DEFAULT_HEIGHTS_SHA256 = '3b4673d9173eebf375fd191092a33a56dd8a534eeb88d9b4a7e6ad7c379f08b6';
-
-/** Example specs, each a patch on top of DEFAULT_SPEC. */
-const EXAMPLES = {
-  seed42: (d) => ({ ...d, seed: 42, continents: { kind: 'random', count: 8, minRadius: 0.15, maxRadius: 0.5 } }),
-  r40: (d) => ({ ...d, radius: 40, gridN: 128 }),
-  r120: (d) => ({ ...d, radius: 120, gridN: 384 }),
-  covers: (d) => ({
-    ...d,
-    climate: { temperature: -0.5, moisture: 0.4 },
-    regions: [
-      { label: 'peak', dir: [-0.82, 0.22, 0.52], radius: 26, raise: 11, biome: 'snow' },
-      { label: 'desert', dir: [0.78, 0.32, 0.54], radius: 30, biome: 'desert' },
-      { label: 'lake', dir: [-0.2, -0.05, 0.98], radius: 9, raise: -6 },
-    ],
-  }),
-  noVillageLighthouse: (d) => {
-    const { village: _v, lighthouse: _l, ...features } = d.features;
-    return { ...d, features };
-  },
-};
 
 const sha = (a) => crypto.createHash('sha256').update(Buffer.from(a.buffer, a.byteOffset, a.byteLength)).digest('hex');
 const stats = (h) => {

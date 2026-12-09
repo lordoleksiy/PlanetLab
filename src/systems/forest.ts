@@ -389,7 +389,7 @@ class Occupancy {
   }
 }
 
-interface Inst {
+export interface Inst {
   pos: THREE.Vector3;
   quat: THREE.Quaternion;
   scale: THREE.Vector3;
@@ -403,9 +403,9 @@ function randomDir(rand: () => number, out: THREE.Vector3): THREE.Vector3 {
   return out.set(Math.cos(a) * s, z, Math.sin(a) * s);
 }
 
-interface Collider { x: number; y: number; z: number; r: number }
+export interface Collider { x: number; y: number; z: number; r: number }
 
-function placeAll(planet: Planet, colliders: Collider[]) {
+export function placeAll(planet: Planet, colliders: Collider[]) {
   const R = planet.radius;
   const { simplex3 } = planet.noise;
   const { village, windmill, lighthouse, forest } = planet;

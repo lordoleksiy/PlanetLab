@@ -227,7 +227,7 @@ void main() {
 }
 `;
 
-function buildOceanGeometry(planet: Planet): THREE.BufferGeometry {
+export function buildOceanGeometry(planet: Planet): THREE.BufferGeometry {
   const R = planet.radius;
   const { heights, dirs, gidx, n: GRID_N } = planet.grid;
   const OCEAN_N = oceanN(GRID_N);
