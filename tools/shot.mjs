@@ -11,6 +11,7 @@
 //                          Tip: pass the view's own direction for local noon; the opposite for midnight.
 //   --time  <seconds>      world time (animation phase). Default 3.
 //   --cine  <t>            repeatable; render the cinematic at time t instead of a --view.
+//   --spec  <file.json>    build this PlanetSpec (e.g. shots/ref-volcano.json) before the views
 //   --size  WxH            default 1280x720
 //   --nopost               skip post-processing
 //   --stats                print draw calls / triangles and a rough ms-per-frame
@@ -37,6 +38,13 @@ const app = await openApp({ width, height, query });
 const { page } = app;
 const outDir = path.join(ROOT, 'shots');
 fs.mkdirSync(outDir, { recursive: true });
+
+const specFile = one('--spec', '');
+if (specFile) {
+  const spec = JSON.parse(fs.readFileSync(path.resolve(specFile), 'utf8'));
+  await page.evaluate((spec) => window.__tp.setPlanet(spec), spec);
+  await app.checkErrors();
+}
 
 const nums = (s) => s.split(',').map(Number);
 let n = 0;

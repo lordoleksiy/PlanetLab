@@ -4,8 +4,9 @@
 // baked grid / height texture; call dispose() when it is replaced.
 import * as THREE from 'three';
 import { createNoise, rng, type Noise } from './noise';
-import { REGION_BIOMES, type ClimateSpec, type ContinentBlob, type PlanetSpec, type RegionBiome, type Vec3 } from './planetSpec';
+import { REGION_BIOMES, REGION_SHAPES, type ClimateSpec, type ContinentBlob, type PlanetSpec, type RegionBiome, type Vec3 } from './planetSpec';
 import { bakeGrid, makeHeightTexture, type PlanetGrid } from '../terrain/grid';
+import { EDGE_NOISE_REACH, SHAPE_BIOME_JITTER, isShaped, makeShapeField, type ShapeField } from './shapes';
 
 /**
  * Radius the hand-made layout was tuned on. Feature footprints below are angles tuned at this radius and
@@ -57,6 +58,17 @@ interface Region {
   raise: number;
   flatten: number | null;
   biome: RegionBiome | null;
+  /** Shaped regions only (core/shapes.ts); null = the original circle code. */
+  shaped: {
+    field: ShapeField;
+    /** 0..1 edge noise. */
+    edge: number;
+    carve: number | null;
+    terrace: number | null;
+    /** Angles (radians from field.centre) beyond which the height / the biome are untouched. */
+    hCap: number;
+    bCap: number;
+  } | null;
 }
 
 const dirOf = (d: Vec3) => new THREE.Vector3(d[0], d[1], d[2]).normalize();
@@ -151,12 +163,27 @@ export class Planet {
       if (!(r.radius > 0)) throw new Error(`PlanetSpec.regions[${i}].radius must be > 0 (got ${r.radius})`);
       if (!r.dir || !(Math.hypot(r.dir[0], r.dir[1], r.dir[2]) > 1e-6)) throw new Error(`PlanetSpec.regions[${i}].dir must be a non-zero vector`);
       if (r.biome != null && !REGION_BIOMES.includes(r.biome)) throw new Error(`PlanetSpec.regions[${i}].biome must be one of ${REGION_BIOMES.join(', ')}`);
+      let shaped: Region['shaped'] = null;
+      if (isShaped(r)) {
+        if (r.shape != null && !REGION_SHAPES.includes(r.shape)) throw new Error(`PlanetSpec.regions[${i}].shape must be one of ${REGION_SHAPES.join(', ')}`);
+        const field = makeShapeField(r, spec.radius, `PlanetSpec.regions[${i}]`);
+        const edge = Number.isFinite(r.edge) ? Math.max(0, Math.min(1, r.edge as number)) : 0;
+        const reach = 1 + EDGE_NOISE_REACH * edge;
+        shaped = {
+          field, edge,
+          carve: Number.isFinite(r.carve) ? (r.carve as number) : null,
+          terrace: Number.isFinite(r.terrace) && (r.terrace as number) > 0 ? (r.terrace as number) : null,
+          hCap: field.capAngle(reach),
+          bCap: field.capAngle(reach + SHAPE_BIOME_JITTER),
+        };
+      }
       return {
         d: dirOf(r.dir),
         a: Math.min(Math.PI, r.radius / spec.radius),
         raise: Number.isFinite(r.raise) ? (r.raise as number) : 0,
         flatten: Number.isFinite(r.flatten) ? (r.flatten as number) : null,
         biome: r.biome ?? null,
+        shaped,
       };
     });
   }
@@ -248,6 +275,10 @@ export class Planet {
     }
     // Region edits: a peaked rise (with a little ridged noise on big ones), then a flat-topped pull.
     for (const r of this.regions) {
+      if (r.shaped) {
+        h = this.shapedHeight(r, r.shaped, h, x, y, z);
+        continue;
+      }
       const a = angle(x, y, z, r.d);
       if (a >= r.a) continue;
       if (r.raise) {
@@ -258,6 +289,39 @@ export class Planet {
       if (r.flatten !== null) h += (r.flatten - h) * smoothstep(r.a, 0.55 * r.a, a);
     }
     return h - this.seaLevel;
+  }
+
+  /** Edge-noise offset of `u` at a point: within +-EDGE_NOISE_REACH * edge. */
+  private edgeJitter(edge: number, x: number, y: number, z: number): number {
+    if (!edge) return 0;
+    const f = 0.12 * this.radius; // ~8 m wavelength on any planet
+    const n = this.noise.fbm3(x * f + 31, y * f - 17, z * f + 5, 3);
+    return EDGE_NOISE_REACH * edge * Math.max(-1, Math.min(1, n));
+  }
+
+  /** One shaped region's height operations, in order: raise, flatten, carve, terrace. */
+  private shapedHeight(r: Region, s: NonNullable<Region['shaped']>, h: number, x: number, y: number, z: number): number {
+    const c = s.field.centre;
+    if (s.hCap < Math.PI && angle(x, y, z, c) >= s.hCap) return h;
+    const u = s.field.u(x, y, z) + this.edgeJitter(s.edge, x, y, z);
+    if (!(u < 1)) return h;
+    if (r.raise) {
+      const rough = Math.abs(r.raise) > 2 ? 0.3 * this.noise.fbm3(x * 9 + 2, y * 9 - 5, z * 9 + 1, 3) : 0;
+      h += r.raise * smoothstep(1, 0, u) * (0.85 + rough);
+    }
+    if (r.flatten !== null) h += (r.flatten - h) * smoothstep(1, 0.55, u);
+    if (s.carve !== null) {
+      // a channel bed `carve` metres below the (final) sea level, with sloped banks; never raises
+      const bed = this.seaLevel - s.carve;
+      if (h > bed) h += (bed - h) * smoothstep(1, 0.45, u);
+    }
+    if (s.terrace !== null) {
+      const t = s.terrace, k = h / t, f = k - Math.floor(k);
+      // flat treads with a short steep riser at the end of each step
+      const stepped = t * (Math.floor(k) + smoothstep(0.8, 1, f));
+      h += (stepped - h) * smoothstep(1, 0.6, u);
+    }
+    return h;
   }
 
   /** Terrain height above sea level along a unit direction. */
@@ -332,9 +396,18 @@ export class Planet {
     const forest0 = forest;
     for (const r of this.regions) {
       if (!r.biome) continue;
-      const a = angle(x, y, z, r.d) + n * 0.15 * r.a;
-      if (a >= r.a) continue;
-      const w = smoothstep(r.a, 0.55 * r.a, a);
+      let w: number;
+      if (r.shaped) {
+        const s = r.shaped;
+        if (s.bCap < Math.PI && angle(x, y, z, s.field.centre) >= s.bCap) continue;
+        const u = s.field.u(x, y, z) + this.edgeJitter(s.edge, x, y, z) + Math.max(-1, Math.min(1, n)) * SHAPE_BIOME_JITTER;
+        if (!(u < 1)) continue;
+        w = smoothstep(1, 0.55, u);
+      } else {
+        const a = angle(x, y, z, r.d) + n * 0.15 * r.a;
+        if (a >= r.a) continue;
+        w = smoothstep(r.a, 0.55 * r.a, a);
+      }
       switch (r.biome) {
         case 'meadow': snow *= 1 - w; dry *= 1 - w; wet *= 1 - w; forest *= 1 - w; rk *= 1 - 0.7 * w; break;
         case 'forest': forest = Math.max(forest, w * smoothstep(0.9, 1.6, h) * (1 - village)); break;

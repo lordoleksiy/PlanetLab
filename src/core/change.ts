@@ -8,10 +8,13 @@
 //     differ in the height domain dilated by that distance;
 //   - a region with `biome` repaints where angle + n * 0.15 * a < a, with |n| <= 1 (normalised fbm), so
 //     within (1 + BIOME_JITTER) * a;
+//   - a shaped region (core/shapes.ts) changes heights and covers only inside field.capAngle(...), the
+//     same cap Planet skips by;
 //   - climate repaints everywhere and moves no ground.
 // Every other spec field is global and gives a full rebuild.
 import * as THREE from 'three';
 import { resolveGenerators, type GeneratorVersions, type PlanetSpec, type RegionEdit, type Vec3 } from './planetSpec';
+import { EDGE_NOISE_REACH, SHAPE_BIOME_JITTER, isShaped, makeShapeField } from './shapes';
 
 /** A spherical cap: every unit direction within `angle` radians of `dir` (unit). */
 export interface Cap {
@@ -149,7 +152,10 @@ export function deepEqual(a: unknown, b: unknown): boolean {
 }
 
 /** What of a region feeds the world: everything but its label. */
-const regionContent = (r: RegionEdit) => ({ dir: r.dir, radius: r.radius, raise: r.raise, flatten: r.flatten, biome: r.biome });
+const regionContent = (r: RegionEdit) => {
+  const { label: _label, ...content } = r;
+  return content;
+};
 
 /**
  * Longest common subsequence of two lists under `eq`. Returns, for each side, which items are in it
@@ -210,6 +216,15 @@ export function diffSpecs(prev: PlanetSpec, next: PlanetSpec): ChangeSet {
   const heightCaps: Cap[] = [];
   const coverCaps: Cap[] = [];
   const addRegion = (r: RegionEdit) => {
+    if (isShaped(r)) {
+      // exactly Planet's reading (core/planet.ts, constructor and shapedHeight)
+      const f = makeShapeField(r, R);
+      const reach = 1 + EDGE_NOISE_REACH * (Number.isFinite(r.edge) ? Math.max(0, Math.min(1, r.edge as number)) : 0);
+      const ops = (Number.isFinite(r.raise) && r.raise !== 0) || Number.isFinite(r.flatten) || Number.isFinite(r.carve) || (Number.isFinite(r.terrace) && (r.terrace as number) > 0);
+      if (ops) heightCaps.push(capOf(f.centre, Math.min(Math.PI, f.capAngle(reach))));
+      if (r.biome != null) coverCaps.push(capOf(f.centre, Math.min(Math.PI, f.capAngle(reach + SHAPE_BIOME_JITTER))));
+      return;
+    }
     const a = Math.min(Math.PI, r.radius / R);
     // exactly Planet's reading of the fields (core/planet.ts, constructor and heightAtXYZ)
     const raise = Number.isFinite(r.raise) ? (r.raise as number) : 0;
