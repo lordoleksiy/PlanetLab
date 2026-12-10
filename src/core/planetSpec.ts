@@ -61,19 +61,46 @@ export type RegionBiome = 'meadow' | 'forest' | 'desert' | 'snow' | 'tundra' | '
 export const REGION_BIOMES: readonly RegionBiome[] = ['meadow', 'forest', 'desert', 'snow', 'tundra', 'swamp', 'rock'];
 
 /**
- * A local edit: a round patch of the surface, applied on top of everything else in list order.
- * Its weight is 1 inside ~55% of `radius` and fades to 0 at `radius`.
+ * Where a region acts (core/shapes.ts). `circle` (the default): `radius` around `dir`. `ring`: a band
+ * `width` wide at `radius` from `dir` (crater rims, atolls). `polyline`: a strip `width` wide along
+ * `points` (rivers, ridges, roads). `polygon`: the area inside `points`, softened over `width`.
+ */
+export type RegionShape = 'circle' | 'ring' | 'polyline' | 'polygon';
+export const REGION_SHAPES: readonly RegionShape[] = ['circle', 'ring', 'polyline', 'polygon'];
+
+/**
+ * A local edit, applied on top of everything else in list order. Its weight is 1 in the shape's core
+ * (inside ~55% of a circle's `radius`) and fades to 0 at its edge.
+ *
+ * A plain circle with only raise / flatten / biome is built by the original code, so old specs give the
+ * same world bit for bit. Any other shape, `edge`, `carve` or `terrace` takes the shaped path.
  */
 export interface RegionEdit {
   /** Short name, so later prompts (and undo) can refer to it. */
   label: string;
+  /** Centre (circle, ring) or anchor of `points` (polyline, polygon). */
   dir: Vec3;
-  /** Metres along the surface from the centre to where the edit fades out. */
+  /**
+   * Circle: metres along the surface from the centre to where the edit fades out. Ring: metres to the
+   * middle of the band. Polyline / polygon: not read by the terrain (sanitize sets it to the extent).
+   */
   radius: number;
+  /** Absent = circle. */
+  shape?: RegionShape;
+  /** Polyline / polygon vertices as [east, north] metres from `dir` along the surface. */
+  points?: [number, number][];
+  /** Metres. Ring: band width (default 0.4 radius). Polyline: strip width (default 6). Polygon: soft edge (default 1/4 of its size). */
+  width?: number;
+  /** 0..1: how ragged the edge is (0 = smooth geometric edge). */
+  edge?: number;
   /** Metres added to the ground (negative digs a basin; enough of it floods it). */
   raise?: number;
   /** Pull the ground to this height above sea level (a plateau, a plain). */
   flatten?: number;
+  /** Dig down to this many metres below sea level (only lowers): a channel or a lake that fills with water. */
+  carve?: number;
+  /** Step height in metres: cut the ground into flat terraces. */
+  terrace?: number;
   /** Repaint the ground cover. */
   biome?: RegionBiome;
 }

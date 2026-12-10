@@ -131,6 +131,20 @@ Each phase merges on its own and keeps the game working.
 Done when the new `model-eval` cases (river, volcano, crater lake, oasis, ridge) pass for the default
 model, and a screenshot of each looks like what was asked.
 
+In progress on `feature/phase-a`:
+
+- Shapes live in `src/core/shapes.ts`: every shape reduces to a normalised distance `u` (0 core, 1 edge),
+  and raise, flatten, carve, terrace and biome are profiles of `u`, so every operation works on every
+  shape. Polyline and polygon points are `[east, north]` metres from `dir`, which models write far more
+  reliably than unit vectors. A plain circle with only raise / flatten / biome keeps the original code,
+  so old specs and the golden hashes are unchanged.
+- `diffSpecs` reports `field.capAngle(...)`, the same cap Planet skips by; `tools/shape-check.mjs` (in CI)
+  checks that nothing changes outside it, the wire round trip, and what each shape does.
+- The system prompt has few-shot compositions (volcano, crater lake, river, oasis, ridge, terraces).
+  `model-eval --refs` runs the new checks on reference answers without API calls; all five pass, and
+  their screenshots (`node tools/shot.mjs --spec shots/ref-<case>.json`) look like what was asked.
+- Still open: the `model-eval` run against the default model (the OpenRouter key had expired).
+
 ### B. Fields replace biomes; retire `legacy-1` (M)
 
 - Temperature, moisture and fertility as fields: planet-wide values plus shape edits. They are baked into
